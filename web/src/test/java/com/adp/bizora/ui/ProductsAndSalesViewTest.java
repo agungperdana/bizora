@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ProductsAndSalesViewTest {
 
-    private final MoneyFormat money = new MoneyFormat("Rp", "id-ID", 0);
+    private final MoneyFormat money = new MoneyFormat("IDR", "Rp", "id-ID", 0);
 
     @Test
     void productsShowCatalogTotalsAndLowStock() {

@@ -23,10 +23,11 @@ import static org.mockito.Mockito.when;
 class SignInTest {
 
     private final Map<String, Object> attributes = new HashMap<>();
+    // Vaadin holds the current session weakly, so the test keeps it reachable.
+    private final VaadinSession session = mock(VaadinSession.class);
 
     @BeforeEach
     void session() {
-        VaadinSession session = mock(VaadinSession.class);
         when(session.getAttribute(anyString())).thenAnswer(call -> attributes.get(call.<String>getArgument(0)));
         doAnswer(call -> attributes.put(call.getArgument(0), call.getArgument(1)))
                 .when(session).setAttribute(anyString(), any());

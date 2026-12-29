@@ -1,8 +1,9 @@
 package com.adp.bizora.ui.investment;
 
-import com.adp.bizora.investment.InvestmentService;
-import com.adp.bizora.investment.InvestorSummary;
-import com.adp.bizora.investment.PortfolioSummary;
+import com.adp.bizora.investment.application.InvestmentService;
+import com.adp.bizora.investment.application.InvestmentSummary;
+import com.adp.bizora.investment.application.PortfolioSummary;
+import com.adp.bizora.investment.domain.InvestmentId;
 import com.adp.bizora.ui.HomeView;
 import com.adp.bizora.ui.MainLayout;
 import com.adp.bizora.ui.component.FluentIcon;
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Everyone who invests in the business, shown like files in a folder.
+ * All investments, shown like files in a folder, each with its investor's name.
  */
 @Route(value = "investments", layout = MainLayout.class)
 @PageTitle("Investments · Bizora")
@@ -31,7 +32,7 @@ public class InvestmentsView extends Workspace {
     private final MoneyFormat money;
     private final MenuItem withdrawItem;
     private PortfolioSummary portfolio;
-    final ItemBrowser<InvestorSummary> browser;
+    final ItemBrowser<InvestmentSummary> browser;
     final Button addMoney;
     final Button withdraw;
     final Button open;
@@ -42,26 +43,28 @@ public class InvestmentsView extends Workspace {
         this.money = money;
         setPath(new Crumb("Home", HomeView.class));
 
-        browser = new ItemBrowser<>("investor", "investors",
-                List.of(Column.text("Name"), Column.text("Phone"), Column.text("Email"),
+        browser = new ItemBrowser<>("investment", "investments",
+                List.of(Column.text("Investor"), Column.text("Identity number"), Column.text("Phone"),
                         Column.number("Invested"), Column.number("Withdrawn"), Column.number("With you now")),
-                InvestorSummary::id,
-                investor -> new ItemBrowser.Entry(() -> Ui.avatar(investor.name(), investor.id()),
-                        investor.name(), money.format(investor.balance()), null,
-                        List.of(investor.name(), InvestmentParts.orDash(investor.phone()),
-                                InvestmentParts.orDash(investor.email()), money.format(investor.totalInvested()),
-                                money.format(investor.totalWithdrawn()), money.format(investor.balance()))));
-        browser.setOpenHandler(investor -> UI.getCurrent().navigate(InvestorView.class, investor.id()));
-        Button first = new Button("New investor", event -> dialogs.addInvestor());
+                InvestmentSummary::id,
+                investment -> new ItemBrowser.Entry(() -> InvestmentParts.avatar(investment),
+                        investment.investorName(), money.format(investment.balance()),
+                        investment.currency().equals(money.defaultCurrency())
+                                ? null : investment.currency().getCurrencyCode(),
+                        List.of(investment.investorName(), investment.identityNumber(),
+                                InvestmentParts.orDash(investment.phone()), money.format(investment.totalInvested()),
+                                money.format(investment.totalWithdrawn()), money.format(investment.balance()))));
+        browser.setOpenHandler(investment -> UI.getCurrent().navigate(InvestmentView.class, investment.id().toString()));
+        Button first = new Button("New investment", event -> dialogs.newInvestment());
         first.addClassName("accent-button");
         browser.setEmptyState(Ui.emptyFolder("This folder is empty.",
-                "Add the people who invest in your business, then keep track of the money they put in or take out.",
+                "Record the money people invest in your business, then keep track of what they add or take out.",
                 first));
 
-        addAction("New investor", FluentIcon.USER_PLUS, "honey", dialogs::addInvestor);
+        addAction("New investment", FluentIcon.USER_PLUS, "honey", dialogs::newInvestment);
         addTool(browser.createViewSwitch());
         setSearch(browser.createSearchField("Search Investments"));
-        bindSelection(browser, InvestorSummary::name);
+        bindSelection(browser, InvestmentSummary::investorName);
         open = addSelectionAction("Open", FluentIcon.OPEN, "plum", () -> browser.selected().ifPresent(browser::open));
         addMoney = addSelectionAction("Add money", FluentIcon.MONEY_IN, "sage",
                 () -> dialogs.addMoney(selectedId(), this::refresh));
@@ -72,7 +75,7 @@ public class InvestmentsView extends Workspace {
         browser.addContextAction("Add money", FluentIcon.MONEY_IN, () -> dialogs.addMoney(selectedId(), this::refresh));
         withdrawItem = browser.addContextAction("Withdraw", FluentIcon.MONEY_OUT,
                 () -> dialogs.withdraw(selectedId(), this::refresh));
-        browser.addContextAction("New investor", FluentIcon.USER_PLUS, dialogs::addInvestor);
+        browser.addContextAction("New investment", FluentIcon.USER_PLUS, dialogs::newInvestment);
 
         browser.addSelectionListener(this::onSelectionChanged);
         content().add(browser);
@@ -83,20 +86,20 @@ public class InvestmentsView extends Workspace {
     @Override
     public void refresh() {
         portfolio = investments.portfolio();
-        browser.setItems(investments.investors());
+        browser.setItems(investments.investments());
     }
 
-    private void onSelectionChanged(Optional<InvestorSummary> selection) {
+    private void onSelectionChanged(Optional<InvestmentSummary> selection) {
         open.setEnabled(selection.isPresent());
-        boolean nothingToWithdraw = selection.map(investor -> investor.balance().signum() <= 0).orElse(false);
+        boolean nothingToWithdraw = selection.map(investment -> !investment.balance().isPositive()).orElse(false);
         withdraw.setEnabled(!nothingToWithdraw);
-        withdraw.setTooltipText(nothingToWithdraw ? "Nothing to withdraw yet" : null);
+        withdraw.setTooltipText(nothingToWithdraw ? "Nothing to withdraw" : null);
         withdrawItem.setEnabled(!nothingToWithdraw);
-        setDetails(selection.map(investor -> InvestmentParts.investorDetails(investor, money))
+        setDetails(selection.map(investment -> InvestmentParts.investmentDetails(investment, money))
                 .orElseGet(() -> InvestmentParts.portfolioDetails(portfolio, money)));
     }
 
-    private Long selectedId() {
-        return browser.selected().map(InvestorSummary::id).orElse(null);
+    private InvestmentId selectedId() {
+        return browser.selected().map(InvestmentSummary::id).orElse(null);
     }
 }

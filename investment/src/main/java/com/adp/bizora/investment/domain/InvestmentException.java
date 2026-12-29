@@ -1,7 +1,7 @@
-package com.adp.bizora.investment;
+package com.adp.bizora.investment.domain;
 
 /**
- * Raised when a request cannot be completed. The message is suitable for showing to users.
+ * Raised when a domain rule is broken. The message is suitable for showing to users.
  */
 public class InvestmentException extends RuntimeException {
 
@@ -18,6 +18,6 @@ public class InvestmentException extends RuntimeException {
     }
 
     public enum Field {
-        INVESTOR, NAME, PHONE, EMAIL, NOTE, AMOUNT, DATE
+        INVESTMENT, IDENTITY_NUMBER, NAME, EMAIL, PHONE, AMOUNT, CURRENCY, DATE, NOTE
     }
 }

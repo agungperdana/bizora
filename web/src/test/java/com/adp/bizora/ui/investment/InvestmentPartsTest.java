@@ -1,29 +1,30 @@
 package com.adp.bizora.ui.investment;
 
-import com.adp.bizora.investment.TransactionRecord;
-import com.adp.bizora.investment.TransactionType;
+import com.adp.bizora.investment.application.Activity;
+import com.adp.bizora.investment.application.InvestmentSummary;
 import com.adp.bizora.ui.investment.InvestmentParts.HistoryRow;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import static com.adp.bizora.ui.investment.TestInvestments.activity;
+import static com.adp.bizora.ui.investment.TestInvestments.idr;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class InvestmentPartsTest {
 
     @Test
-    void showsTheBalanceAfterEachTransaction() {
+    void showsTheBalanceAfterEachActivity() {
         LocalDate day = LocalDate.of(2026, 12, 1);
-        TransactionRecord first = new TransactionRecord(1, 1, "Sari", TransactionType.DEPOSIT, new BigDecimal("1000"), day, null);
-        TransactionRecord second = new TransactionRecord(2, 1, "Sari", TransactionType.WITHDRAWAL, new BigDecimal("300"), day.plusDays(1), null);
-        TransactionRecord third = new TransactionRecord(3, 1, "Sari", TransactionType.DEPOSIT, new BigDecimal("50"), day.plusDays(2), null);
+        InvestmentSummary sari = TestInvestments.investment("Sari", "1050", "300");
+        Activity opened = activity(sari, Activity.Type.OPENED, "1000", day);
+        Activity withdrawal = activity(sari, Activity.Type.WITHDRAWAL, "300", day.plusDays(1));
+        Activity topUp = activity(sari, Activity.Type.TOP_UP, "50", day.plusDays(2));
 
-        List<HistoryRow> rows = InvestmentParts.withBalances(List.of(third, second, first));
+        List<HistoryRow> rows = InvestmentParts.withBalances(List.of(topUp, withdrawal, opened));
 
-        assertThat(rows).extracting(HistoryRow::balance)
-                .containsExactly(new BigDecimal("750"), new BigDecimal("700"), new BigDecimal("1000"));
-        assertThat(rows).extracting(HistoryRow::transaction).containsExactly(third, second, first);
+        assertThat(rows).extracting(HistoryRow::balance).containsExactly(idr("750"), idr("700"), idr("1000"));
+        assertThat(rows).extracting(HistoryRow::activity).containsExactly(topUp, withdrawal, opened);
     }
 }

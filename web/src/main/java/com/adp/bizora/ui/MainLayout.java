@@ -1,6 +1,7 @@
 package com.adp.bizora.ui;
 
 import com.adp.bizora.ui.component.ColorIcon;
+import com.adp.bizora.ui.component.Company;
 import com.adp.bizora.ui.component.FluentIcon;
 import com.adp.bizora.ui.component.MoneyFormat;
 import com.adp.bizora.ui.component.Ui;
@@ -11,6 +12,7 @@ import com.vaadin.flow.component.HasElement;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.NativeButton;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.html.Nav;
 import com.vaadin.flow.router.HighlightCondition;
 import com.vaadin.flow.router.HighlightConditions;
@@ -27,23 +29,31 @@ public class MainLayout extends Div implements RouterLayout {
 
     private final Div page = Ui.div("ws-host");
 
-    public MainLayout(@Value("${spring.datasource.url:}") String databaseUrl, MoneyFormat money) {
+    public MainLayout(@Value("${spring.datasource.url:}") String databaseUrl, MoneyFormat money, Company company) {
         addClassName("explorer");
 
         Image mark = new Image("branding/bizora-favicon.svg", "");
         mark.addClassName("brand-mark");
         RouterLink brand = new RouterLink(HomeView.class);
-        brand.add(mark, Ui.text("brand-name", "bizora"));
+        brand.add(mark);
+        company.name().ifPresentOrElse(
+                name -> {
+                    Span companyName = Ui.text("brand-company", name);
+                    companyName.setTitle(name);
+                    brand.add(Ui.div("brand-copy", companyName, Ui.text("brand-product", "Bizora")));
+                    brand.addClassName("with-company");
+                },
+                () -> brand.add(Ui.text("brand-name", "bizora")));
         brand.addClassName("brand");
-        brand.getElement().setAttribute("aria-label", "Bizora home");
+        brand.getElement().setAttribute("aria-label", company.displayName() + " home");
 
         Nav nav = new Nav(
-                new UserMenu(databaseUrl, money),
+                new UserMenu(databaseUrl, money, company),
                 link("Home", ColorIcon.HOME.create(), HomeView.class, HighlightConditions.sameLocation()),
                 link("Investments", Ui.folder(FluentIcon.INVESTMENTS), InvestmentsView.class,
                         (routerLink, event) -> {
                             String path = event.getLocation().getPath();
-                            return path.startsWith("investments") || path.startsWith("investors");
+                            return path.startsWith("investment");
                         }),
                 link("Products", Ui.folder(FluentIcon.PRODUCTS), ProductsView.class, HighlightConditions.sameLocation()),
                 link("Sales", Ui.folder(FluentIcon.SALES), SalesView.class, HighlightConditions.sameLocation()),

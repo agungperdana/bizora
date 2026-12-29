@@ -1,5 +1,7 @@
 package com.adp.bizora.ui;
 
+import com.adp.bizora.investment.domain.Money;
+import com.adp.bizora.ui.component.Company;
 import com.adp.bizora.ui.component.FluentIcon;
 import com.adp.bizora.ui.component.ItemBrowser;
 import com.adp.bizora.ui.component.ItemBrowser.Mode;
@@ -27,10 +29,12 @@ class UserMenu extends Button {
     private final ContextMenu menu;
     private final String databaseUrl;
     private final MoneyFormat money;
+    private final Company company;
 
-    UserMenu(String databaseUrl, MoneyFormat money) {
+    UserMenu(String databaseUrl, MoneyFormat money, Company company) {
         this.databaseUrl = databaseUrl;
         this.money = money;
+        this.company = company;
         addClassName("user-button");
         setAriaLabel(CurrentUser.name() + ", settings");
         setTooltipText("Settings");
@@ -46,11 +50,12 @@ class UserMenu extends Button {
 
     private void build() {
         menu.removeAll();
-        menu.addComponent(Ui.div("menu-header", avatar(),
-                Ui.div("menu-header-copy", Ui.text("menu-header-name", CurrentUser.name()),
-                        Ui.text("menu-header-detail", CurrentUser.get()
-                                .map(user -> user.method().description())
-                                .orElse("Settings for this session")))));
+        Div copy = Ui.div("menu-header-copy", Ui.text("menu-header-name", CurrentUser.name()));
+        company.name().ifPresent(name -> copy.add(Ui.text("menu-header-company", name)));
+        copy.add(Ui.text("menu-header-detail", CurrentUser.get()
+                .map(user -> user.method().description())
+                .orElse("Settings for this session")));
+        menu.addComponent(Ui.div("menu-header", avatar(), copy));
         menu.addSeparator();
 
         MenuItem view = menu.addItem(item(FluentIcon.SETTINGS, "Default view", false));
@@ -115,14 +120,18 @@ class UserMenu extends Button {
     private void about() {
         Image logo = new Image("branding/bizora-app-icon.svg", "");
         logo.addClassName("about-logo");
+        Div installation = Ui.properties("This installation");
+        company.name().ifPresent(name -> installation.add(Ui.property("Company", name)));
+        installation.add(
+                Ui.property("User", CurrentUser.name()),
+                Ui.property("Database", databaseUrl),
+                Ui.property("Money format", money.format(Money.of(new BigDecimal("1250000"),
+                        money.defaultCurrency()))),
+                Ui.property("Java", System.getProperty("java.version")));
         open("About Bizora", Ui.div("about",
                 Ui.div("about-head", logo, Ui.div("about-copy", Ui.text("about-name", "Bizora"),
                         Ui.text("about-text", "Manage your investments, products, and sales in one place."))),
-                Ui.properties("This installation",
-                        Ui.property("User", CurrentUser.name()),
-                        Ui.property("Database", databaseUrl),
-                        Ui.property("Money format", money.format(new BigDecimal("1250000"))),
-                        Ui.property("Java", System.getProperty("java.version")))));
+                installation));
     }
 
     private static void open(String title, Component content) {

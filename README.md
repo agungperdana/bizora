@@ -24,22 +24,22 @@ can use it without training.
   and money format in use), or **Sign out**.
 - **Sign out**: at the bottom of the navigation pane, or in the user menu.
   Signing out also resets the settings chosen in the user menu.
-- **Home**: **New investor**, **Withdraw**, and **Add money** are in the page
+- **Home**: **New investment**, **Withdraw**, and **Add money** are in the page
   header, ready for everyday tasks.
 - **Navigation pane** (left): switch between Home, Investments, Products, and
   Sales.
 - **Address bar** (top): **Back**, **Forward**, **Up** (Alt+Up), and
   **Refresh**, the current location (for example *Home › Investments ›
   Sari*), and a search box that filters the current page.
-- **Page header**: the page title with a count, such as *4 investors · 1
-  selected*. On the right are the page's buttons (such as **New investor**),
+- **Page header**: the page title with a count, such as *4 investments · 1
+  selected*. On the right are the page's buttons (such as **New investment**),
   the switch between **Large icons** and **Details**, and the button that
   shows or hides the details pane.
 - **Items**: click an item to select it; double-click it, or press **Enter**,
   to open it. Right-click it for its commands, and press **Esc** to clear the
   selection.
-- **Selection bar**: when you select an investor, a bar appears at the bottom
-  with their name and **Open**, **Add money**, and **Withdraw**. Choose **✕**
+- **Selection bar**: when you select an investment, a bar appears at the bottom
+  with the investor's name and **Open**, **Add money**, and **Withdraw**. Choose **✕**
   to clear the selection.
 - **Details pane** (right): information about the selected item, or totals
   for the page when nothing is selected.
@@ -51,14 +51,17 @@ it.
 
 - **Home**: Quick access folders, your money at a glance (with you now, total
   invested, total withdrawn), and recent activity.
-- **Investors**: add the people who invest in your business, with optional
-  phone, email, and note.
-- **Add money**: record money an investor puts into the business.
+- **Investments**: record each investment with the investor's identity number
+  (NIK, passport, or other ID), name, optional email, and optional phone, plus
+  the initial amount in any currency. Bizora recognizes whether a phone number
+  is mobile or landline.
+- **Add money**: record more money an investor puts into an investment.
 - **Withdraw money**: record money an investor takes back. Bizora shows how
-  much is available and never lets a withdrawal exceed the investor's balance.
-- **Investor tracking**: each investor has a page with their details, current
-  balance, totals, and full history with a running balance. Investors can be
-  searched by name, phone, or email.
+  much is available and never lets an investment go below zero.
+- **Investment tracking**: each investment has a page with the investor's
+  details, current balance, totals, and full history with a running balance.
+  Totals are kept per currency; amounts in different currencies are never
+  added together.
 - **Products**: your catalog with category, code, stock, price, and a "Low
   stock" badge, plus totals. *(Example data.)*
 - **Sales**: recent orders with items, channel, date, and amount, plus total
@@ -73,7 +76,9 @@ it.
 | Language       | Java 21                            |
 | Framework      | Spring Boot 4.2                    |
 | User interface | Vaadin 25 (server-side Java UI)    |
-| Persistence    | Spring Data JPA, PostgreSQL        |
+| Persistence    | Jakarta Persistence (JPA), Hibernate, PostgreSQL |
+| Money          | JSR 354 Money API, Moneta          |
+| Phone numbers  | libphonenumber                     |
 | Migrations     | Flyway                             |
 | Build          | Gradle 9 (wrapper included)        |
 
@@ -81,9 +86,12 @@ it.
 
 ```text
 Bizora\
-├── investment\               Investors, add money, withdraw money (business logic)
+├── investment\               Investments: open, add money, withdraw money (DDD)
 │   └── src\main\
-│       ├── java\com\adp\bizora\investment\   Entities, repositories, InvestmentService
+│       ├── java\com\adp\bizora\investment\
+│       │   ├── domain\                  Investment aggregate, value objects, repository port
+│       │   ├── application\             InvestmentService use cases, commands, read models
+│       │   └── infrastructure\persistence\  JPA repository, attribute converters, data migration
 │       └── resources\db\migration\           Flyway scripts for investment tables
 ├── web\                      Vaadin UI and Spring Boot application entry point
 │   └── src\main\
@@ -194,17 +202,34 @@ $env:BIZORA_DB_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Database 
 On macOS or Linux, use `export BIZORA_DB_PASSWORD=...`. Keep real passwords out
 of version-controlled files.
 
-Money is shown in Indonesian rupiah (for example, `Rp 10.000.000`) by default.
-To use another currency, change `bizora.currency` in
+New investments use Indonesian rupiah (for example, `Rp 10.000.000`) unless
+another currency is chosen. Other currencies are shown with their code, such
+as `USD 2.500,00`. To change the default, edit `bizora` in
 `web/src/main/resources/application.yaml`:
 
 ```yaml
 bizora:
   currency:
-    symbol: Rp          # shown before amounts
+    code: IDR           # ISO 4217 code of the default currency
+    symbol: Rp          # shown before amounts in the default currency
     locale: id-ID       # number format: thousands and decimal separators
     fraction-digits: 0  # decimals shown
+  phone-region: ID      # country of phone numbers typed without a country code
 ```
+
+#### Company name
+
+To show your company's name in Bizora, set `BIZORA_COMPANY_NAME` (or
+`bizora.company-name` in `application.yaml`):
+
+```powershell
+$env:BIZORA_COMPANY_NAME = 'PT Maju Jaya Sejahtera'
+```
+
+The name then appears beside the logo at the top left, with "Bizora" under it.
+It also appears on the sign-in page ("Sign in to PT Maju Jaya Sejahtera"), in
+the user menu and About dialog, and in the browser tab title (for example
+"Home · PT Maju Jaya Sejahtera"). Leave it empty to show only "Bizora".
 
 ### 4. Run Bizora
 
@@ -220,10 +245,11 @@ creates its tables in the `bizora` database.
 ### 5. Start using it
 
 1. Sign in with any user name and password, or choose **Continue with Google**.
-2. On **Home**, choose **New investor** and enter their name.
-3. On the investor's page, choose **Add money** to record their investment.
+2. On **Home**, choose **New investment**. Enter the investor's identity
+   number and name (email and phone are optional) and the initial amount.
+3. On the investment's page, choose **Add money** when the investor adds more.
 4. Use **Withdraw** when an investor takes money back.
-5. Open **Investments** to see all investors and the totals.
+5. Open **Investments** to see all investments and the totals.
 
 ## Development
 
@@ -246,8 +272,49 @@ application starts, and Hibernate then validates the entities against the
 schema (`ddl-auto: validate`). When adding a script:
 
 - Never edit a script that has already run; add a new one instead.
-- Version numbers must be unique across **all** modules (for example,
-  `V1__create_investment_tables.sql` is taken by `investment`).
+- Version numbers must be unique across **all** modules (for example, `V1`,
+  `V2`, and `V3` are taken by `investment`).
+
+Upgrading from the first version keeps your data:
+
+- `V2` renames the old tables to `legacy_investor` and
+  `legacy_investment_transaction`, unchanged, and creates the investment
+  tables.
+- `V3` (`V3__Carry_over_legacy_investors`, a Java migration in
+  `infrastructure.persistence.migration`) turns each investor with at least
+  one deposit into an investment.
+  - Their first deposit becomes the initial amount, and later deposits and
+    withdrawals become its history.
+  - Amounts are in `bizora.currency.code`.
+  - Phone numbers and emails are copied when they are valid.
+  - The identity number is set to `LEGACY-<old id>`, because the old records
+    had none.
+
+Investors without any deposit, notes on investors and first deposits, and
+invalid phone numbers or emails remain only in the legacy tables. After
+checking the upgrade, you can remove those tables with
+`DROP TABLE legacy_investment_transaction; DROP TABLE legacy_investor;`.
+
+### Investment module design
+
+The `investment` module follows domain-driven design:
+
+- **Domain** (`domain`): the `Investment` aggregate root owns its `Movement`
+  entities (money added or withdrawn) and enforces the rules: positive amounts
+  in the investment's currency, no future dates, and no withdrawal above the
+  balance. `InvestmentId`, `Investor`, `IdentityNumber`, `EmailAddress`, and
+  `PhoneNumber` are value objects. Money is a JSR 354 `MonetaryAmount`.
+- **Application** (`application`): `InvestmentService` runs the use cases in
+  transactions and returns read models (`InvestmentSummary`, `Activity`,
+  `PortfolioSummary`).
+- **Infrastructure** (`infrastructure.persistence`): `JpaInvestmentRepository`
+  implements the domain's `InvestmentRepository` with the standard
+  `EntityManager`, and JPA attribute converters store value objects and
+  currencies.
+
+Mappings use only standard `jakarta.persistence` annotations. The module
+compiles against the Jakarta Persistence and Money APIs only; their
+implementations, Hibernate and Moneta, are runtime dependencies.
 
 ### Brand assets and icons
 
@@ -280,6 +347,39 @@ for the color palette and how to regenerate the PNG files.
 
 Application settings belong in `web/src/main/resources/application.yaml` or
 environment variables, not in Gradle build files.
+
+## License
+
+Bizora is licensed under the [Apache License, Version 2.0](LICENSE).
+Third-party dependencies and assets remain subject to their respective licenses.
+
+### What this means
+
+You may use Bizora for personal or commercial purposes, modify it, and
+redistribute it in source or compiled form. You may charge for your distribution
+or services, and you are not required to publish your modifications.
+
+When redistributing Bizora or a derivative work:
+
+- Include a copy of the Apache License 2.0.
+- Clearly mark files you have changed.
+- Retain applicable copyright, patent, trademark, and attribution notices.
+- If the distribution includes a `NOTICE` file, preserve its applicable
+  attribution notices as required by the license.
+
+The license includes a patent grant from contributors for patent claims covered
+by their contributions. That grant terminates if you initiate patent litigation
+alleging that the work or an incorporated contribution infringes a patent.
+It does not grant rights to use contributors' trademarks, except for reasonable
+attribution and describing the origin of the work.
+
+Bizora is provided **"AS IS"**, without warranties. The license limits
+contributors' liability, subject to applicable law and any separate written
+agreement. Third-party dependencies and assets have their own license obligations;
+the Apache license does not replace those.
+
+This is a plain-language summary, not legal advice. The full [LICENSE](LICENSE)
+text governs.
 
 ## Troubleshooting
 

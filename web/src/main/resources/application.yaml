@@ -16,7 +16,14 @@ spring:
 # (for example investment/src/main/resources/db/migration).
 
 bizora:
+  # The name of the company using Bizora, shown beside the logo, on the sign-in page, in the user menu,
+  # and in the browser tab title. Leave it empty to show only "Bizora".
+  company-name: ${BIZORA_COMPANY_NAME:}
+  # The currency new investments use unless another is chosen, and how it is shown.
   currency:
+    code: IDR
     symbol: Rp
     locale: id-ID
     fraction-digits: 0
+  # The country of phone numbers typed without a country code (ISO 3166 code).
+  phone-region: ID

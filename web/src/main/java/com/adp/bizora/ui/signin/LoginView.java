@@ -1,6 +1,7 @@
 package com.adp.bizora.ui.signin;
 
 import com.adp.bizora.ui.component.ColorIcon;
+import com.adp.bizora.ui.component.Company;
 import com.adp.bizora.ui.component.FluentIcon;
 import com.adp.bizora.ui.component.Ui;
 import com.vaadin.flow.component.Key;
@@ -32,12 +33,12 @@ public class LoginView extends Main {
     final Button signIn = new Button("Sign in", event -> signIn(userName.getValue(), CurrentUser.Method.PASSWORD));
     final Button google = new Button("Continue with Google", event -> signIn(GOOGLE_NAME, CurrentUser.Method.GOOGLE));
 
-    public LoginView() {
+    public LoginView(Company company) {
         addClassName("login");
 
         Image logo = new Image("branding/bizora-app-icon.svg", "");
         logo.addClassName("login-logo");
-        H1 title = new H1("Sign in to Bizora");
+        H1 title = new H1("Sign in to " + company.displayName());
         title.addClassName("login-title");
 
         userName.setAutocomplete(Autocomplete.USERNAME);
@@ -52,8 +53,9 @@ public class LoginView extends Main {
         google.setPrefixComponent(ColorIcon.GOOGLE.create());
 
         Div card = Ui.div("login-card",
-                Ui.div("login-head", logo, title,
-                        Ui.text("login-subtitle", "Your investments, products, and sales in one place.")),
+                Ui.div("login-head", logo, title, Ui.text("login-subtitle", company.name().isPresent()
+                        ? "Investments, products, and sales, managed with Bizora."
+                        : "Your investments, products, and sales in one place.")),
                 google,
                 Ui.div("login-divider", Ui.text("", "or use your Bizora account")),
                 userName, password, signIn,
