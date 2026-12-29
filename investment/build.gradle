@@ -1,0 +1,15 @@
+plugins {
+    id 'bizora.java-conventions'
+    id 'java-library'
+}
+
+description = 'Bizora investments: investors and the money they invest'
+
+dependencies {
+    implementation platform(libs.spring.boot.dependencies)
+    api libs.spring.boot.starter.data.jpa
+    implementation libs.spring.boot.starter.flyway
+    testImplementation libs.spring.boot.starter.data.jpa.test
+    testRuntimeOnly libs.h2
+    testRuntimeOnly libs.junit.platform.launcher
+}

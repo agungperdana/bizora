@@ -1,0 +1,16 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.adp.bizora'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

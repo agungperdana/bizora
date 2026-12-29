@@ -1,0 +1,22 @@
+vaadin:
+  launch-browser: true
+spring:
+  application:
+    name: Bizora
+  datasource:
+    url: ${BIZORA_DB_URL:jdbc:postgresql://localhost:5432/bizora}
+    username: ${BIZORA_DB_USERNAME:bizora}
+    password: ${BIZORA_DB_PASSWORD:bizora}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+# Database tables are created and upgraded by Flyway migrations in each module
+# (for example investment/src/main/resources/db/migration).
+
+bizora:
+  currency:
+    symbol: Rp
+    locale: id-ID
+    fraction-digits: 0

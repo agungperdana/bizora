@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="260" viewBox="0 0 900 260">
+  <g transform="translate(30 10)">
+    <rect x="58" y="36" width="112" height="80" rx="40" fill="#F5B94A"/>
+    <rect x="58" y="106" width="134" height="98" rx="49" fill="#EF8A6E"/>
+    <rect x="40" y="36" width="48" height="168" rx="24" fill="#74C2AE"/>
+    <circle cx="126" cy="76" r="14" fill="#FFF6E8"/>
+    <path d="M140 167 C126 158 121 150 125 143 C128 138 136 138 140 144 C144 138 152 138 155 143 C159 150 154 158 140 167 Z" fill="#FFF6E8"/>
+  </g>
+  <text x="252" y="176" font-family="Nunito, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="140" font-weight="800" letter-spacing="-3" fill="#3A2160">bizora</text>
+</svg>
