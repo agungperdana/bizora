@@ -8,8 +8,13 @@ plugins {
 description = 'Bizora'
 
 dependencies {
+    implementation project(':security')
     implementation project(':investment')
     implementation libs.spring.boot.starter.data.jpa
+    implementation libs.money.api
+    implementation libs.spring.boot.starter.security
+    testImplementation libs.spring.security.test
+    runtimeOnly libs.moneta.core
     developmentOnly libs.vaadin.dev
     implementation libs.vaadin.spring.boot.starter
     runtimeOnly libs.postgresql

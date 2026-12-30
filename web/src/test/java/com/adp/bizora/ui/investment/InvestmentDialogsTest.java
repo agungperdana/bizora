@@ -1,45 +1,61 @@
 package com.adp.bizora.ui.investment;
 
-import com.adp.bizora.investment.application.Activity;
+import com.adp.bizora.investment.domain.EmailAddress;
+import com.adp.bizora.investment.domain.PhoneNumber;
+import com.adp.bizora.investment.domain.InvestStart;
+import com.adp.bizora.investment.domain.Investment;
+import com.adp.bizora.investment.domain.InvestmentId;
+import com.adp.bizora.investment.domain.InvestorId;
+import com.adp.bizora.investment.domain.InvestorName;
+import com.adp.bizora.investment.domain.ProfitSharing;
+import com.adp.bizora.investment.domain.UserAccountName;
 import com.adp.bizora.investment.application.InvestmentService;
-import com.adp.bizora.investment.application.InvestmentSummary;
-import com.adp.bizora.investment.application.OpenInvestment;
-import com.adp.bizora.investment.domain.InsufficientBalanceException;
-import com.adp.bizora.investment.domain.InvestmentException;
-import com.adp.bizora.investment.domain.PhoneType;
+import com.adp.bizora.shared.money.Money;
 import com.adp.bizora.ui.component.MoneyFormat;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.textfield.TextField;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
-import javax.money.Monetary;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Currency;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
-import static com.adp.bizora.ui.investment.TestInvestments.idr;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class InvestmentDialogsTest {
-
-    private static final InvestmentSummary SARI = TestInvestments.investment("Sari", "1500000", "500000");
-
     private final InvestmentService service = mock(InvestmentService.class);
-    private final MoneyFormat money = new MoneyFormat("IDR", "Rp", "id-ID", 0);
+    private final com.adp.bizora.investment.application.InvestmentRequestService requests =
+            mock(com.adp.bizora.investment.application.InvestmentRequestService.class);
+    private final InvestmentDialogs dialogs = new InvestmentDialogs(service, new MoneyFormat("IDR", "Rp", "id-ID", 0),
+            requests);
     private final AtomicInteger saved = new AtomicInteger();
+    private final UI ui = new UI();
 
     @BeforeEach
     void setUp() {
-        UI.setCurrent(new UI());
-        when(service.investments()).thenReturn(List.of(SARI));
+        UI.setCurrent(ui);
     }
 
     @AfterEach
@@ -48,86 +64,148 @@ class InvestmentDialogsTest {
     }
 
     @Test
-    void addsMoneyToThePreselectedInvestment() {
-        LocalDate today = LocalDate.now();
-        when(service.topUp(SARI.id(), idr("10000000"), today, "")).thenReturn(
-                TestInvestments.activity(SARI, Activity.Type.TOP_UP, "10000000", today));
-        MoneyDialog dialog = new MoneyDialog(service, money, false, SARI.id(), saved::incrementAndGet);
+    void createsInvestmentWithEnteredAmount() {
+        Set<UserAccountName> accounts = new LinkedHashSet<>();
+        Dialog accountList = dialogs.pendingAccountsDialog(accounts, () -> { });
+        field(accountList, "User account name").setValue("sari");
+        contentButton(accountList, "Add account").click();
+        Dialog dialog = dialogs.newInvestmentDialog(saved::incrementAndGet, accounts);
+        field(dialog, "Investor ID").setValue("INV-001");
+        field(dialog, "Investor name").setValue("Sari");
+        field(dialog, "Email").setValue("sari@example.com");
+        field(dialog, "Phone").setValue("08123456789");
+        field(dialog, "Initial investment").setValue("1.000");
+        button(dialog, "Save investment").click();
 
-        assertThat(dialog.investment.getValue()).isEqualTo(SARI);
-        dialog.amount.setValue("10.000.000");
-        dialog.save();
-
-        verify(service).topUp(SARI.id(), idr("10000000"), today, "");
+        verify(service).create(eq("INV-001"), eq("Sari"), eq("sari@example.com"), eq("08123456789"),
+                eq(new Money(new BigDecimal("1000"), Currency.getInstance("IDR"))),
+                eq(LocalDate.now()), eq(new BigDecimal("50")), eq(List.of("sari")));
         assertThat(saved).hasValue(1);
     }
 
     @Test
-    void showsHowMuchCanBeWithdrawnWhenAskingForTooMuch() {
-        when(service.withdraw(any(), any(), any(), any()))
-                .thenThrow(new InsufficientBalanceException(idr("1000000")));
-        MoneyDialog dialog = new MoneyDialog(service, money, true, SARI.id(), saved::incrementAndGet);
+    void withdrawalShowsDomainErrorsAndDoesNotReportSuccess() {
+        Investment investment = investment();
+        when(service.investments()).thenReturn(List.of(investment));
+        doThrow(new IllegalArgumentException("Amount exceeds the investment balance"))
+                .when(service).withdraw(eq(investment.investmentId().value()), any());
+        Dialog dialog = dialogs.moneyDialog(true, investment.investmentId().value(), saved::incrementAndGet,
+                List.of(investment));
+        field(dialog, "Amount").setValue("200");
+        button(dialog, "Withdraw money").click();
 
-        assertThat(dialog.amount.getHelperText()).isEqualTo("Available to withdraw: Rp 1.000.000");
-        dialog.amount.setValue("2.000.000");
-        dialog.save();
-
-        assertThat(dialog.amount.isInvalid()).isTrue();
-        assertThat(dialog.amount.getErrorMessage()).isEqualTo("Only Rp 1.000.000 is available to withdraw.");
+        assertThat(descendants(dialog).filter(Span.class::isInstance).map(component -> ((Span) component).getText()))
+                .contains("Amount exceeds the investment balance");
         assertThat(saved).hasValue(0);
     }
 
     @Test
-    void asksForAnInvestmentAndAValidAmountBeforeSaving() {
-        MoneyDialog dialog = new MoneyDialog(service, money, false, null, saved::incrementAndGet);
-
-        dialog.amount.setValue("5.000");
-        dialog.save();
-        assertThat(dialog.investment.isInvalid()).isTrue();
-        assertThat(dialog.investment.getErrorMessage()).isEqualTo("Please choose an investment.");
-
-        dialog.investment.setValue(SARI);
-        dialog.amount.setValue("12,5");
-        dialog.save();
-        assertThat(dialog.amount.getErrorMessage()).isEqualTo("Please enter a whole amount, without decimals.");
-        verify(service, never()).topUp(any(), any(), any(), any());
+    void closesOnlyTheBalanceShownInTheConfirmation() {
+        Investment investment = investment();
+        UUID id = investment.investmentId().value();
+        when(service.investment(id)).thenReturn(Optional.of(investment));
+        doThrow(new IllegalStateException("The balance changed. Refresh and confirm again."))
+                .when(service).close(id, investment.investAmount());
+        Dialog dialog = dialogs.closeInvestmentDialog(id, saved::incrementAndGet);
+        button(dialog, "Close investment").click();
+        assertThat(descendants(dialog).filter(Span.class::isInstance).map(component -> ((Span) component).getText()))
+                .contains("The balance changed. Refresh and confirm again.");
+        assertThat(saved).hasValue(0);
     }
 
     @Test
-    void opensAnInvestmentInTheChosenCurrencyAndShowsThePhoneType() {
-        when(service.phoneType("0812 3456 7890")).thenReturn(Optional.of(PhoneType.MOBILE));
-        when(service.open(any())).thenReturn(SARI);
-        NewInvestmentDialog dialog = new NewInvestmentDialog(service, money, opened -> saved.incrementAndGet());
+    void warnsBeforeAnInvestorAsksForTheWholeBalance() {
+        Investment investment = investment();
+        Dialog dialog = dialogs.requestDialog(investment,
+                com.adp.bizora.investment.domain.InvestmentRequest.Type.WITHDRAW, saved::incrementAndGet);
+        field(dialog, "Amount").setValue("100");
+        button(dialog, "Send request").click();
 
-        dialog.identityNumber.setValue("3174012345670001");
-        dialog.name.setValue("Sari");
-        dialog.phone.setValue("0812 3456 7890");
-        assertThat(dialog.phone.getHelperText()).isEqualTo("Mobile number");
-        dialog.currency.setValue(Monetary.getCurrency("USD"));
-        dialog.amount.setValue("2.500,50");
-        dialog.save();
+        assertThat(descendants(dialog).filter(Span.class::isInstance).map(component -> ((Span) component).getText()))
+                .anyMatch(text -> text.startsWith("Warning: you are withdrawing your whole investment"));
+        assertThat(saved).hasValue(0);
+        verifyNoInteractions(requests);
 
-        ArgumentCaptor<OpenInvestment> request = ArgumentCaptor.forClass(OpenInvestment.class);
-        verify(service).open(request.capture());
-        assertThat(request.getValue().initialAmount().getCurrency().getCurrencyCode()).isEqualTo("USD");
-        assertThat(request.getValue().initialAmount().getNumber().doubleValueExact()).isEqualTo(2500.5);
+        button(dialog, "Send request").click();
+
+        verify(requests).submit(investment.investmentId().value(),
+                com.adp.bizora.investment.domain.InvestmentRequest.Type.WITHDRAW, investment.investAmount());
         assertThat(saved).hasValue(1);
     }
 
     @Test
-    void highlightsTheFieldAProblemRelatesTo() {
-        when(service.open(any())).thenThrow(new InvestmentException(InvestmentException.Field.IDENTITY_NUMBER,
-                "An identity number has 4 to 40 characters."));
-        NewInvestmentDialog dialog = new NewInvestmentDialog(service, money, opened -> saved.incrementAndGet());
+    @SuppressWarnings("unchecked")
+    void selectingAGroupedRequestOffersItsActions() {
+        var requestService = mock(com.adp.bizora.investment.application.InvestmentRequestService.class);
+        Investment investment = investment();
+        var request = com.adp.bizora.investment.domain.InvestmentRequest.create(UUID.randomUUID(),
+                investment.investmentId(), com.adp.bizora.investment.domain.InvestmentRequest.Type.CLOSE, null,
+                "sari", Instant.now());
+        var item = new com.adp.bizora.investment.application.InvestmentRequestService.Overview(request, investment);
+        when(requestService.requests()).thenReturn(List.of(item));
+        RequestsView view = new RequestsView(requestService, new MoneyFormat("IDR", "Rp", "id-ID", 0), dialogs);
+        var browser = descendants(view).filter(com.adp.bizora.ui.component.ItemBrowser.class::isInstance)
+                .map(com.adp.bizora.ui.component.ItemBrowser.class::cast).findFirst().orElseThrow();
 
-        dialog.identityNumber.setValue("12");
-        dialog.name.setValue("Budi");
-        dialog.amount.setValue("1.000");
-        dialog.save();
+        browser.select(item);
 
-        assertThat(dialog.identityNumber.isInvalid()).isTrue();
-        assertThat(dialog.identityNumber.getErrorMessage()).isEqualTo("An identity number has 4 to 40 characters.");
-        assertThat(dialog.name.isInvalid()).isFalse();
-        assertThat(saved).hasValue(0);
+        assertThat(descendants(view).filter(Span.class::isInstance).map(span -> ((Span) span).getText()))
+                .contains("Waiting (1)");
+        assertThat(descendants(view).filter(Button.class::isInstance).map(button -> ((Button) button).getText()))
+                .contains("Approve", "Reject");
+    }
+
+    @Test
+    void linksAndUnlinksAccountNames() {
+        Investment investment = investment();
+        UUID id = investment.investmentId().value();
+        when(service.investment(id)).thenReturn(Optional.of(investment));
+        doAnswer(call -> {
+            investment.linkUserAccount(new UserAccountName(call.getArgument(1)));
+            return null;
+        }).when(service).linkAccount(eq(id), any());
+        doAnswer(call -> {
+            investment.unlinkUserAccount(new UserAccountName(call.getArgument(1)));
+            return null;
+        }).when(service).unlinkAccount(eq(id), any());
+        Dialog dialog = dialogs.accountsDialog(id, saved::incrementAndGet);
+        field(dialog, "User account name").setValue("sari");
+        contentButton(dialog, "Add account").click();
+        assertThat(investment.userAccounts()).containsExactly(new UserAccountName("sari"));
+        contentButton(dialog, "Remove").click();
+        assertThat(investment.userAccounts()).isEmpty();
+        assertThat(saved).hasValue(2);
+
+        // The investor's sign-in account has no Remove button.
+        investment.linkUserAccount(new UserAccountName("sari@example.com"));
+        Dialog reopened = dialogs.accountsDialog(id, saved::incrementAndGet);
+        assertThat(descendants(reopened).filter(Button.class::isInstance).map(button -> ((Button) button).getText()))
+                .doesNotContain("Remove");
+    }
+
+    private static Investment investment() {
+        return Investment.create(new InvestmentId(UUID.randomUUID()), new InvestorId("INV-001"),
+                new InvestorName("Sari"), new EmailAddress("sari@example.com"), new PhoneNumber("08123456789"), new Money(new BigDecimal("100"), Currency.getInstance("IDR")),
+                new InvestStart(LocalDate.of(2026, 1, 1)), new ProfitSharing(BigDecimal.ZERO), Instant.now());
+    }
+
+    private static TextField field(Dialog dialog, String label) {
+        return descendants(dialog).filter(TextField.class::isInstance).map(TextField.class::cast)
+                .filter(field -> label.equals(field.getLabel())).findFirst().orElseThrow();
+    }
+
+    private static Button button(Dialog dialog, String text) {
+        return dialog.getFooter().getElement().getChildren()
+                .flatMap(element -> element.getComponent().stream()).filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private static Button contentButton(Dialog dialog, String text) {
+        return descendants(dialog).filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private static Stream<Component> descendants(Component root) {
+        return Stream.concat(Stream.of(root), root.getChildren().flatMap(InvestmentDialogsTest::descendants));
     }
 }

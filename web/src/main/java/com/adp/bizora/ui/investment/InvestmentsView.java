@@ -1,9 +1,10 @@
 package com.adp.bizora.ui.investment;
 
+import com.adp.bizora.investment.domain.Investment;
 import com.adp.bizora.investment.application.InvestmentService;
-import com.adp.bizora.investment.application.InvestmentSummary;
-import com.adp.bizora.investment.application.PortfolioSummary;
-import com.adp.bizora.investment.domain.InvestmentId;
+import com.adp.bizora.security.domain.Permission;
+import com.adp.bizora.ui.signin.SignedInUser;
+import jakarta.annotation.security.RolesAllowed;
 import com.adp.bizora.ui.HomeView;
 import com.adp.bizora.ui.MainLayout;
 import com.adp.bizora.ui.component.FluentIcon;
@@ -19,65 +20,79 @@ import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 
-/**
- * All investments, shown like files in a folder, each with its investor's name.
- */
 @Route(value = "investments", layout = MainLayout.class)
 @PageTitle("Investments · Bizora")
+@RolesAllowed("INVESTMENT_VIEW_ALL")
 public class InvestmentsView extends Workspace {
-
-    private final InvestmentService investments;
+    private final InvestmentService service;
     private final MoneyFormat money;
-    private final MenuItem withdrawItem;
-    private PortfolioSummary portfolio;
-    final ItemBrowser<InvestmentSummary> browser;
-    final Button addMoney;
-    final Button withdraw;
-    final Button open;
+    private final ItemBrowser<Investment> browser;
+    private List<Investment> investments = List.of();
 
-    public InvestmentsView(InvestmentService investments, MoneyFormat money, InvestmentDialogs dialogs) {
+    public InvestmentsView(InvestmentService service, MoneyFormat money, InvestmentDialogs dialogs,
+                           SignedInUser user) {
         super(() -> Ui.folder(FluentIcon.INVESTMENTS), "Investments");
-        this.investments = investments;
+        this.service = service;
         this.money = money;
+        boolean mayCreate = user.may(Permission.INVESTMENT_CREATE);
+        boolean mayAdd = user.may(Permission.INVESTMENT_ADD_MONEY);
+        boolean mayWithdraw = user.may(Permission.INVESTMENT_WITHDRAW);
+        boolean mayManageAccounts = user.may(Permission.INVESTMENT_MANAGE_ACCOUNTS);
         setPath(new Crumb("Home", HomeView.class));
-
         browser = new ItemBrowser<>("investment", "investments",
-                List.of(Column.text("Investor"), Column.text("Identity number"), Column.text("Phone"),
+                List.of(Column.text("Investor"), Column.text("Investor ID"), Column.text("Status"),
                         Column.number("Invested"), Column.number("Withdrawn"), Column.number("With you now")),
-                InvestmentSummary::id,
-                investment -> new ItemBrowser.Entry(() -> InvestmentParts.avatar(investment),
-                        investment.investorName(), money.format(investment.balance()),
-                        investment.currency().equals(money.defaultCurrency())
-                                ? null : investment.currency().getCurrencyCode(),
-                        List.of(investment.investorName(), investment.identityNumber(),
-                                InvestmentParts.orDash(investment.phone()), money.format(investment.totalInvested()),
-                                money.format(investment.totalWithdrawn()), money.format(investment.balance()))));
-        browser.setOpenHandler(investment -> UI.getCurrent().navigate(InvestmentView.class, investment.id().toString()));
-        Button first = new Button("New investment", event -> dialogs.newInvestment());
+                item -> item.investmentId().value(),
+                item -> new ItemBrowser.Entry(() -> InvestmentParts.avatar(item), item.investorName().value(),
+                        money.format(item.investAmount()), item.isClosed() ? "Closed" : null,
+                        List.of(item.investorName().value(), item.investorId().value(),
+                                item.isClosed() ? "Closed" : "Open",
+                                money.format(InvestmentParts.total(item, true)),
+                                money.format(InvestmentParts.total(item, false)), money.format(item.investAmount()))));
+        browser.setOpenHandler(item -> UI.getCurrent().navigate(InvestmentView.class, item.investmentId().value().toString()));
+        Button first = new Button("New investment", event -> dialogs.newInvestment(this::refresh));
         first.addClassName("accent-button");
+        first.setVisible(mayCreate);
         browser.setEmptyState(Ui.emptyFolder("This folder is empty.",
-                "Record the money people invest in your business, then keep track of what they add or take out.",
-                first));
-
-        addAction("New investment", FluentIcon.USER_PLUS, "honey", dialogs::newInvestment);
+                mayCreate ? "Record your first investment." : "", first));
+        Button create = addAction("New investment", FluentIcon.USER_PLUS, "honey",
+                () -> dialogs.newInvestment(this::refresh));
+        create.addClassName("accent-button");
+        create.setVisible(mayCreate);
         addTool(browser.createViewSwitch());
         setSearch(browser.createSearchField("Search Investments"));
-        bindSelection(browser, InvestmentSummary::investorName);
-        open = addSelectionAction("Open", FluentIcon.OPEN, "plum", () -> browser.selected().ifPresent(browser::open));
-        addMoney = addSelectionAction("Add money", FluentIcon.MONEY_IN, "sage",
-                () -> dialogs.addMoney(selectedId(), this::refresh));
-        withdraw = addSelectionAction("Withdraw", FluentIcon.MONEY_OUT, "peach",
-                () -> dialogs.withdraw(selectedId(), this::refresh));
-
+        bindSelection(browser, item -> item.investorName().value());
+        addSelectionAction("Open", FluentIcon.OPEN, "plum", () -> browser.selected().ifPresent(browser::open));
+        Button add = addSelectionAction("Add money", FluentIcon.MONEY_IN, "sage",
+                () -> dialogs.money(false, selectedId(), this::refresh));
+        Button withdraw = addSelectionAction("Withdraw", FluentIcon.MONEY_OUT, "peach",
+                () -> dialogs.money(true, selectedId(), this::refresh));
+        addSelectionAction("User accounts", FluentIcon.USER, "plum",
+                () -> dialogs.accounts(selectedId(), this::refresh)).setVisible(mayManageAccounts);
+        add.setVisible(mayAdd);
+        withdraw.setVisible(mayWithdraw);
         browser.addContextAction("Open", FluentIcon.OPEN, () -> browser.selected().ifPresent(browser::open));
-        browser.addContextAction("Add money", FluentIcon.MONEY_IN, () -> dialogs.addMoney(selectedId(), this::refresh));
-        withdrawItem = browser.addContextAction("Withdraw", FluentIcon.MONEY_OUT,
-                () -> dialogs.withdraw(selectedId(), this::refresh));
-        browser.addContextAction("New investment", FluentIcon.USER_PLUS, dialogs::newInvestment);
-
-        browser.addSelectionListener(this::onSelectionChanged);
+        browser.addContextAction("User accounts", FluentIcon.USER,
+                () -> dialogs.accounts(selectedId(), this::refresh)).setVisible(mayManageAccounts);
+        MenuItem contextAdd = browser.addContextAction("Add money", FluentIcon.MONEY_IN,
+                () -> dialogs.money(false, selectedId(), this::refresh));
+        MenuItem contextWithdraw = browser.addContextAction("Withdraw", FluentIcon.MONEY_OUT,
+                () -> dialogs.money(true, selectedId(), this::refresh));
+        contextAdd.setVisible(mayAdd);
+        contextWithdraw.setVisible(mayWithdraw);
+        browser.addContextAction("New investment", FluentIcon.USER_PLUS, () -> dialogs.newInvestment(this::refresh))
+                .setVisible(mayCreate);
+        browser.addSelectionListener(selection -> {
+            boolean open = selection.map(item -> !item.isClosed()).orElse(false);
+            add.setEnabled(open);
+            withdraw.setEnabled(open);
+            contextAdd.setEnabled(open);
+            contextWithdraw.setEnabled(open);
+            setDetails(selection.map(item -> InvestmentParts.investmentDetails(item, money))
+                    .orElseGet(() -> InvestmentParts.portfolioDetails(investments, money)));
+        });
         content().add(browser);
         setSubtitle(browser.statusLabel());
         refresh();
@@ -85,21 +100,11 @@ public class InvestmentsView extends Workspace {
 
     @Override
     public void refresh() {
-        portfolio = investments.portfolio();
-        browser.setItems(investments.investments());
+        investments = service.investments();
+        browser.setItems(investments);
     }
 
-    private void onSelectionChanged(Optional<InvestmentSummary> selection) {
-        open.setEnabled(selection.isPresent());
-        boolean nothingToWithdraw = selection.map(investment -> !investment.balance().isPositive()).orElse(false);
-        withdraw.setEnabled(!nothingToWithdraw);
-        withdraw.setTooltipText(nothingToWithdraw ? "Nothing to withdraw" : null);
-        withdrawItem.setEnabled(!nothingToWithdraw);
-        setDetails(selection.map(investment -> InvestmentParts.investmentDetails(investment, money))
-                .orElseGet(() -> InvestmentParts.portfolioDetails(portfolio, money)));
-    }
-
-    private InvestmentId selectedId() {
-        return browser.selected().map(InvestmentSummary::id).orElse(null);
+    private UUID selectedId() {
+        return browser.selected().map(item -> item.investmentId().value()).orElse(null);
     }
 }

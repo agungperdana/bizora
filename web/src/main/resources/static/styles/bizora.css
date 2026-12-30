@@ -432,6 +432,78 @@ vaadin-button.user-button::part(label) {
     height: 22px;
 }
 
+.nav-group {
+    flex: none;
+    margin-top: 8px;
+}
+
+.nav-group > summary {
+    list-style: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.nav-group > summary::-webkit-details-marker {
+    display: none;
+}
+
+.nav-group > summary:hover {
+    background: rgba(255, 255, 255, .5);
+}
+
+.nav-branch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 12px 0 14px;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.nav-chevron {
+    display: grid;
+    place-items: center;
+    transition: transform .12s ease;
+}
+
+.nav-chevron .fi {
+    width: 12px;
+    height: 12px;
+}
+
+.nav-group:not([open]) .nav-chevron {
+    transform: rotate(-90deg);
+}
+
+/* Tree lines: a trunk under the chevron, with a branch to each page. */
+.nav-children {
+    display: flex;
+    flex-direction: column;
+    margin-left: 19px;
+}
+
+.nav-children .nav-link {
+    margin-left: 13px;
+}
+
+    content: "";
+    position: absolute;
+    left: -13px;
+    top: 0;
+    width: 10px;
+    height: 50%;
+    border-bottom: 1px solid var(--stroke-strong);
+    border-left: 1px solid var(--stroke-strong);
+}
+
+.nav-children .nav-link:not(:last-child)::after {
+    height: 100%;
+    border-bottom: 0;
+    background: linear-gradient(var(--stroke-strong), var(--stroke-strong)) left center / 100% 1px no-repeat;
+}
+
 .nav-signout {
     width: 100%;
     margin-top: auto;
@@ -712,6 +784,12 @@ vaadin-button.google-button .fi-color {
 
 .property-value {
     overflow-wrap: anywhere;
+}
+
+.details-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .details-hint {
@@ -1061,6 +1139,50 @@ vaadin-text-field.search-box .fi {
     border-radius: 4px;
 }
 
+.icon-group > .icon-grid {
+    min-height: 0;
+    padding-bottom: 16px;
+}
+
+.group-title {
+    display: block;
+    padding: 6px 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--stroke);
+}
+
+/* Status colors: waiting is amber, approved green, rejected red */
+.group-waiting > .group-title {
+    color: #8A5A00;
+}
+
+.group-approved > .group-title {
+    color: var(--positive);
+}
+
+.group-rejected > .group-title {
+    color: var(--negative);
+}
+
+.folder.status-approved .fi-color {
+    filter: hue-rotate(85deg) saturate(0.8);
+}
+
+.folder.status-rejected .fi-color {
+    filter: hue-rotate(-35deg) saturate(1.3);
+}
+
+.tile:has(.status-waiting) .tile-badge {
+    color: #8A5A00;
+    background: var(--honey-soft);
+}
+
+.tile:has(.status-approved) .tile-badge {
+    color: var(--positive);
+    background: var(--sage-soft);
+}
+
 .item-list {
     display: flex;
     flex-direction: column;
@@ -1374,6 +1496,10 @@ vaadin-dialog.app-dialog vaadin-button {
     line-height: 1.5;
 }
 
+.dialog-error {
+    color: var(--negative);
+}
+
 .form-stack {
     display: flex;
     flex-direction: column;
@@ -1397,6 +1523,49 @@ vaadin-dialog.app-dialog vaadin-button {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: 12px;
+}
+
+.permission-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr));
+    align-items: center;
+    margin-top: 8px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+}
+
+.permission-grid > * {
+    padding: 8px 10px;
+}
+
+.permission-head {
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.permission-cell {
+    display: flex;
+    justify-content: center;
+}
+
+.permission-group {
+    align-self: stretch;
+    border-top: 1px solid var(--stroke);
+    font-weight: 600;
+}
+
+.permission-group ~ .permission-cell {
+    align-self: stretch;
+    border-top: 1px solid var(--stroke);
+}
+
+.permission-extras {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 6px;
+    background: var(--subtle-pressed);
 }
 
 /* Menus, like the Windows 11 context menu */
@@ -1611,8 +1780,21 @@ vaadin-notification-card.app-toast::part(overlay) {
 /* Small screens: the page fills the width, and the navigation pane becomes a bar along the bottom. */
 
 @media (max-width: 900px) {
-    .nav-signout {
+    .nav-signout,
+    .nav-group > summary,
+    .nav-children .nav-link::after {
         display: none;
+    }
+
+    /* The bottom bar is flat: the pages sit directly in it, without the tree. */
+    .nav-group,
+    .nav-group::details-content,
+    .nav-children {
+        display: contents;
+    }
+
+    .nav-children .nav-link {
+        margin-left: 0;
     }
 
     .explorer {

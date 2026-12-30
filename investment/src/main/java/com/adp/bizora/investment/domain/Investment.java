@@ -1,206 +1,248 @@
 package com.adp.bizora.investment.domain;
 
-import com.adp.bizora.investment.domain.InvestmentException.Field;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Embedded;
-import jakarta.persistence.EmbeddedId;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderBy;
-import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import com.adp.bizora.shared.money.Money;
 
-import javax.money.CurrencyUnit;
-import javax.money.MonetaryAmount;
-import java.math.BigDecimal;
-import java.time.Clock;
+import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
- * An investor's money in the business: the aggregate root of the investment domain.
- *
- * <p>An investment starts with an initial amount in one currency. More money can be added later, and money can
- * be withdrawn as long as the investment doesn't go below zero. All money moving in or out uses the investment's
- * currency.
+ * One investment belonging to one investor. Persistence must enforce that an investor ID
+ * and an email address each belong to at most one investment. Monetary operations do not transfer funds.
  */
-@Entity
-@Table(name = "investment")
-public class Investment {
+public final class Investment {
 
-    @EmbeddedId
-    private InvestmentId id;
+    private static final int MAX_USER_ACCOUNTS = 3;
 
-    @Embedded
-    private Investor investor;
+    private final InvestmentId investmentId;
+    private final InvestorId investorId;
+    private final InvestorName investorName;
+    private final EmailAddress email;
+    private final PhoneNumber phone;
+    private final InvestStart investStart;
+    private final ProfitSharing profitSharing;
+    private final List<InvestmentMovement> history = new ArrayList<>();
+    private final List<ProfitRecord> profits = new ArrayList<>();
+    private final Set<UserAccountName> userAccounts = new HashSet<>();
 
-    @Column(name = "currency", nullable = false, updatable = false, length = 3)
-    private CurrencyUnit currency;
-
-    @Column(name = "initial_amount", nullable = false, updatable = false, precision = 19, scale = 2)
-    private BigDecimal initialAmount;
-
-    @Column(name = "opened_on", nullable = false, updatable = false)
-    private LocalDate openedOn;
-
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @Version
-    @Column(name = "version", nullable = false)
-    private Long version;
-
-    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JoinColumn(name = "investment_id", nullable = false, updatable = false)
-    @OrderBy("date ASC, recordedAt ASC")
-    private List<Movement> movements = new ArrayList<>();
-
-    /** For the persistence provider. */
-    protected Investment() {
+    private Investment(InvestmentId investmentId, InvestorId investorId, InvestorName investorName,
+                       EmailAddress email, PhoneNumber phone, Money investAmount, InvestStart investStart,
+                       ProfitSharing profitSharing, Instant occurredAt) {
+        this.investmentId = Objects.requireNonNull(investmentId, "Investment id is required");
+        this.investorId = Objects.requireNonNull(investorId, "Investor id is required");
+        this.investorName = Objects.requireNonNull(investorName, "Investor name is required");
+        // Not checked here: investments stored before these became mandatory may have none.
+        this.email = email;
+        this.phone = phone;
+        this.investStart = Objects.requireNonNull(investStart, "Invest start is required");
+        this.profitSharing = Objects.requireNonNull(profitSharing, "Profit sharing is required");
+        history.add(new InvestmentMovement(InvestmentMovement.Type.OPENING, requirePositive(investAmount), occurredAt));
     }
 
-    private Investment(InvestmentId id, Investor investor, MonetaryAmount initialAmount, LocalDate openedOn,
-                       Instant createdAt) {
-        this.id = id;
-        this.investor = investor;
-        this.currency = initialAmount.getCurrency();
-        this.initialAmount = Money.toDecimal(initialAmount);
-        this.openedOn = openedOn;
-        this.createdAt = createdAt;
-    }
-
-    /**
-     * Opens a new investment.
-     *
-     * @param openedOn the day the initial amount was invested; it can't be in the future
-     */
-    public static Investment open(InvestmentId id, Investor investor, MonetaryAmount initialAmount,
-                                  LocalDate openedOn, Clock clock) {
-        Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(investor, "investor");
-        Money.requirePositive(initialAmount);
-        requireDate(openedOn, clock);
-        return new Investment(id, investor, initialAmount, openedOn, clock.instant());
-    }
-
-    /** Records more money the investor puts in. */
-    public Movement topUp(MonetaryAmount amount, LocalDate date, String note, Clock clock) {
-        return record(MovementType.TOP_UP, amount, date, note, clock);
-    }
-
-    /**
-     * Records money the investor takes out.
-     *
-     * @throws InsufficientBalanceException if the amount is more than the balance
-     */
-    public Movement withdraw(MonetaryAmount amount, LocalDate date, String note, Clock clock) {
-        requireAmount(amount);
-        MonetaryAmount balance = balance();
-        if (amount.isGreaterThan(balance)) {
-            throw new InsufficientBalanceException(balance);
+    public static Investment create(InvestmentId investmentId, InvestorId investorId, InvestorName investorName,
+                                    EmailAddress email, PhoneNumber phone, Money investAmount, InvestStart investStart,
+                                    ProfitSharing profitSharing, Instant occurredAt) {
+        Objects.requireNonNull(email, "Email address is required");
+        Objects.requireNonNull(phone, "Phone number is required");
+        if (!email.value().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+            throw new IllegalArgumentException("Email address is not valid");
         }
-        return record(MovementType.WITHDRAWAL, amount, date, note, clock);
+        return new Investment(investmentId, investorId, investorName, email, phone, investAmount, investStart,
+                profitSharing, occurredAt);
     }
 
-    private Movement record(MovementType type, MonetaryAmount amount, LocalDate date, String note, Clock clock) {
-        requireAmount(amount);
-        requireDate(date, clock);
-        if (date.isBefore(openedOn)) {
-            throw new InvestmentException(Field.DATE, "The date can't be before the investment started.");
+    /** Rebuilds an aggregate by replaying its recorded movements in application order. */
+    public static Investment restore(InvestmentId investmentId, InvestorId investorId, InvestorName investorName,
+                                     EmailAddress email, PhoneNumber phone, InvestStart investStart,
+                                     ProfitSharing profitSharing, List<InvestmentMovement> movements,
+                                     Set<UserAccountName> accounts, List<ProfitRecord> profits) {
+        Objects.requireNonNull(movements, "Investment history is required");
+        Objects.requireNonNull(accounts, "User accounts are required");
+        if (movements.isEmpty() || movements.getFirst() == null
+                || movements.getFirst().type() != InvestmentMovement.Type.OPENING) {
+            throw new IllegalArgumentException("Investment history must start with an opening");
         }
-        Movement movement = new Movement(type, amount, date, note(note), clock.instant());
-        movements.add(movement);
-        return movement;
+        InvestmentMovement opening = movements.getFirst();
+        Investment investment = new Investment(investmentId, investorId, investorName, email, phone, opening.amount(),
+                investStart, profitSharing, opening.occurredAt());
+        Money balance = opening.amount();
+        boolean closed = false;
+        for (InvestmentMovement movement : movements.subList(1, movements.size())) {
+            Objects.requireNonNull(movement, "Investment movement is required");
+            if (closed != (movement.type() == InvestmentMovement.Type.REOPENING)) {
+                throw new IllegalStateException(closed ? "Investment is closed" : "Investment is not closed");
+            }
+            switch (movement.type()) {
+                case REOPENING -> closed = false;
+                case OPENING -> throw new IllegalArgumentException("Investment cannot be opened twice");
+                case INCREASE -> balance = balance.add(movement.amount());
+                case WITHDRAWAL -> {
+                    balance = balance.subtract(movement.amount());
+                    if (balance.amount().signum() < 0) {
+                        throw new IllegalArgumentException("Amount exceeds the investment balance");
+                    }
+                }
+                case CLOSING_WITHDRAWAL -> {
+                    if (!balance.equals(movement.amount())) {
+                        throw new IllegalArgumentException("Closing withdrawal must equal the remaining balance");
+                    }
+                    closed = true;
+                    balance = Money.zero(balance.currency());
+                }
+            }
+            investment.history.add(movement);
+        }
+        accounts.forEach(investment::linkUserAccount);
+        investment.profits.addAll(profits);
+        return investment;
     }
 
-    private void requireAmount(MonetaryAmount amount) {
-        Money.requirePositive(amount);
-        if (!amount.getCurrency().equals(currency)) {
-            throw new InvestmentException(Field.CURRENCY,
-                    "This investment is in " + currency.getCurrencyCode() + ". Please use the same currency.");
+    public InvestmentId investmentId() {
+        return investmentId;
+    }
+
+    public InvestorId investorId() {
+        return investorId;
+    }
+
+    public InvestorName investorName() {
+        return investorName;
+    }
+
+    public EmailAddress email() {
+        return email;
+    }
+
+    public PhoneNumber phone() {
+        return phone;
+    }
+
+    /** Symbolic user account references; account registration is managed separately. */
+    public Set<UserAccountName> userAccounts() {
+        return Set.copyOf(userAccounts);
+    }
+
+    public void linkUserAccount(UserAccountName accountName) {
+        addUserAccount(userAccounts, accountName);
+    }
+
+    /** Adds a name to a list of accounts, such as one still being entered, under the rules for an investor. */
+    public static void addUserAccount(Set<UserAccountName> userAccounts, UserAccountName accountName) {
+        Objects.requireNonNull(accountName, "User account name is required");
+        if (userAccounts.contains(accountName)) {
+            throw new IllegalArgumentException("User account is already linked");
+        }
+        if (userAccounts.size() >= MAX_USER_ACCOUNTS) {
+            throw new IllegalStateException("An investor can have at most three user accounts");
+        }
+        userAccounts.add(accountName);
+    }
+
+    public void unlinkUserAccount(UserAccountName accountName) {
+        Objects.requireNonNull(accountName, "User account name is required");
+        if (!userAccounts.remove(accountName)) {
+            throw new IllegalArgumentException("User account is not linked");
         }
     }
 
-    private static void requireDate(LocalDate date, Clock clock) {
-        if (date == null) {
-            throw new InvestmentException(Field.DATE, "Please choose a date.");
+    /** The currently invested balance, after increases and withdrawals. */
+    public Money investAmount() {
+        Money balance = Money.zero(history.getFirst().amount().currency());
+        for (InvestmentMovement movement : history) {
+            balance = switch (movement.type()) {
+                case OPENING, INCREASE -> balance.add(movement.amount());
+                case WITHDRAWAL, CLOSING_WITHDRAWAL -> balance.subtract(movement.amount());
+                case REOPENING -> balance;
+            };
         }
-        if (date.isAfter(LocalDate.now(clock))) {
-            throw new InvestmentException(Field.DATE, "The date can't be in the future.");
+        return balance;
+    }
+
+    /** Movements in the order applied, including the opening and closing entries. */
+    public List<InvestmentMovement> history() {
+        return List.copyOf(history);
+    }
+
+    public InvestStart investStart() {
+        return investStart;
+    }
+
+    public ProfitSharing profitSharing() {
+        return profitSharing;
+    }
+
+    public boolean isClosed() {
+        return history.getLast().type() == InvestmentMovement.Type.CLOSING_WITHDRAWAL;
+    }
+
+    public void increase(Money amount, Instant occurredAt) {
+        requireOpen();
+        investAmount().add(requirePositive(amount));
+        history.add(new InvestmentMovement(InvestmentMovement.Type.INCREASE, amount, occurredAt));
+    }
+
+    public void withdraw(Money amount, Instant occurredAt) {
+        requireOpen();
+        if (investAmount().subtract(requirePositive(amount)).amount().signum() < 0) {
+            throw new IllegalArgumentException("Amount exceeds the investment balance");
+        }
+        history.add(new InvestmentMovement(InvestmentMovement.Type.WITHDRAWAL, amount, occurredAt));
+    }
+
+    /** Closes the investment and returns the amount withdrawn from its remaining balance. */
+    public Money close(Instant occurredAt) {
+        requireOpen();
+        Money withdrawn = investAmount();
+        history.add(new InvestmentMovement(InvestmentMovement.Type.CLOSING_WITHDRAWAL, withdrawn, occurredAt));
+        return withdrawn;
+    }
+
+    /** Opens a closed investment again, with a zero balance. */
+    public void reopen(Instant occurredAt) {
+        if (!isClosed()) {
+            throw new IllegalStateException("Investment is not closed");
+        }
+        history.add(new InvestmentMovement(InvestmentMovement.Type.REOPENING,
+                Money.zero(investAmount().currency()), occurredAt));
+    }
+
+    /** Records a business profit and returns the investor's share, by the profit-sharing percentage. */
+    public Money recordProfit(Money businessProfit, Instant occurredAt) {
+        requireOpen();
+        investAmount().add(requirePositive(businessProfit));
+        int decimals = Math.max(0, businessProfit.currency().getDefaultFractionDigits());
+        Money share = new Money(businessProfit.amount().multiply(profitSharing.value())
+                .movePointLeft(2).setScale(decimals, RoundingMode.HALF_UP), businessProfit.currency());
+        profits.add(new ProfitRecord(businessProfit, share, occurredAt));
+        return share;
+    }
+
+    /** Profits in the order recorded. */
+    public List<ProfitRecord> profits() {
+        return List.copyOf(profits);
+    }
+
+    /** The investor's share of all recorded profits. */
+    public Money totalProfit() {
+        return profits.stream().map(ProfitRecord::investorShare)
+                .reduce(Money.zero(investAmount().currency()), Money::add);
+    }
+
+    private void requireOpen() {
+        if (isClosed()) {
+            throw new IllegalStateException("Investment is closed");
         }
     }
 
-    private static String note(String note) {
-        if (note == null || note.isBlank()) {
-            return null;
+    private static Money requirePositive(Money amount) {
+        Objects.requireNonNull(amount, "Amount is required");
+        if (amount.amount().signum() <= 0) {
+            throw new IllegalArgumentException("Amount must be greater than zero");
         }
-        String trimmed = note.strip();
-        if (trimmed.length() > Movement.MAX_NOTE_LENGTH) {
-            throw new InvestmentException(Field.NOTE,
-                    "A note can be at most " + Movement.MAX_NOTE_LENGTH + " characters.");
-        }
-        return trimmed;
-    }
-
-    public InvestmentId id() {
-        return id;
-    }
-
-    public Investor investor() {
-        return investor;
-    }
-
-    public CurrencyUnit currency() {
-        return currency;
-    }
-
-    public MonetaryAmount initialAmount() {
-        return Money.of(initialAmount, currency);
-    }
-
-    public LocalDate openedOn() {
-        return openedOn;
-    }
-
-    public Instant createdAt() {
-        return createdAt;
-    }
-
-    /** Money added after the investment was opened, oldest first. */
-    public List<Movement> movements() {
-        return Collections.unmodifiableList(movements);
-    }
-
-    /** The initial amount plus all money added since. */
-    public MonetaryAmount totalInvested() {
-        return total(MovementType.TOP_UP).add(initialAmount());
-    }
-
-    public MonetaryAmount totalWithdrawn() {
-        return total(MovementType.WITHDRAWAL);
-    }
-
-    /** The money still invested. */
-    public MonetaryAmount balance() {
-        return totalInvested().subtract(totalWithdrawn());
-    }
-
-    /** The day money last moved in or out, which is the opening day if nothing has moved since. */
-    public LocalDate lastActivity() {
-        return movements.stream().map(Movement::date).max(LocalDate::compareTo).orElse(openedOn);
-    }
-
-    private MonetaryAmount total(MovementType type) {
-        return movements.stream()
-                .filter(movement -> movement.type() == type)
-                .map(Movement::amount)
-                .reduce(Money.zero(currency), MonetaryAmount::add);
+        return amount;
     }
 }

@@ -1,11 +1,10 @@
 package com.adp.bizora.ui.investment;
 
-import com.adp.bizora.investment.application.Activity;
-import com.adp.bizora.investment.application.InvestmentSummary;
-import com.adp.bizora.investment.application.PortfolioSummary;
-import com.adp.bizora.investment.application.PortfolioSummary.CurrencyTotals;
-import com.adp.bizora.investment.domain.InvestmentId;
-import com.adp.bizora.investment.domain.Money;
+import com.adp.bizora.investment.domain.Investment;
+import com.adp.bizora.investment.domain.InvestmentMovement;
+import com.adp.bizora.investment.domain.ProfitRecord;
+import com.adp.bizora.investment.domain.UserAccountName;
+import com.adp.bizora.shared.money.Money;
 import com.adp.bizora.ui.component.ColorIcon;
 import com.adp.bizora.ui.component.FluentIcon;
 import com.adp.bizora.ui.component.ItemBrowser;
@@ -16,141 +15,157 @@ import com.adp.bizora.ui.component.Ui;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.html.Div;
 
-import javax.money.MonetaryAmount;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Currency;
 import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
-/**
- * Builds the investment parts shared by several pages: activity lists and details pane contents.
- */
 public final class InvestmentParts {
-
-    /** Money moving in or out of an investment, with the investment's balance right after it. */
-    public record HistoryRow(Activity activity, MonetaryAmount balance) {
+    public record Activity(Investment investment, String key, Instant occurredAt, InvestmentMovement movement,
+                           ProfitRecord profit) {
+        public LocalDate date() {
+            return occurredAt.atZone(ZoneId.systemDefault()).toLocalDate();
+        }
     }
 
     private InvestmentParts() {
     }
 
-    /** A details list of activity across all investments, newest first. */
+    /** Movements and profits of an investment, newest first. */
+    public static List<Activity> history(Investment investment) {
+        String id = investment.investmentId().value().toString();
+        List<InvestmentMovement> movements = investment.history();
+        List<ProfitRecord> profits = investment.profits();
+        return Stream.concat(
+                        IntStream.range(0, movements.size()).mapToObj(index -> new Activity(investment,
+                                id + ":" + index, movements.get(index).occurredAt(), movements.get(index), null)),
+                        IntStream.range(0, profits.size()).mapToObj(index -> new Activity(investment,
+                                id + ":profit:" + index, profits.get(index).occurredAt(), null, profits.get(index))))
+                .sorted(Comparator.comparing(Activity::occurredAt))
+                .toList().reversed();
+    }
+
+    public static List<Activity> recent(List<Investment> investments, int limit) {
+        return investments.stream().flatMap(investment -> history(investment).stream())
+                .sorted(Comparator.comparing(Activity::occurredAt).reversed())
+                .limit(limit).toList();
+    }
+
     public static ItemBrowser<Activity> recentList(MoneyFormat money) {
         ItemBrowser<Activity> list = new ItemBrowser<>("activity", "activities",
-                List.of(Column.text("Name"), Column.text("Investor"), Column.text("Date"), Column.text("Note"),
-                        Column.signed("Amount")),
-                Activity::key,
-                activity -> new ItemBrowser.Entry(() -> icon(activity), name(activity),
+                List.of(Column.text("Activity"), Column.text("Investor"), Column.text("Date"), Column.signed("Amount")),
+                Activity::key, activity -> new ItemBrowser.Entry(() -> icon(activity), name(activity, money),
                         signed(activity, money), null,
-                        List.of(name(activity), activity.investorName(), money.date(activity.date()),
-                                orDash(activity.note()), signed(activity, money))));
+                        List.of(name(activity, money), activity.investment().investorName().value(),
+                                money.date(activity.date()), signed(activity, money))));
         list.useOnly(Mode.LIST);
         return list;
     }
 
-    /** A details list of one investment's activity, newest first, with the balance after each one. */
-    public static ItemBrowser<HistoryRow> historyList(MoneyFormat money) {
-        ItemBrowser<HistoryRow> list = new ItemBrowser<>("activity", "activities",
-                List.of(Column.text("Name"), Column.text("Date"), Column.text("Note"), Column.signed("Amount"),
-                        Column.number("Balance")),
-                row -> row.activity().key(),
-                row -> {
-                    Activity activity = row.activity();
-                    return new ItemBrowser.Entry(() -> icon(activity), name(activity), signed(activity, money), null,
-                            List.of(name(activity), money.date(activity.date()), orDash(activity.note()),
-                                    signed(activity, money), money.format(row.balance())));
-                });
+    public static ItemBrowser<Activity> historyList(MoneyFormat money) {
+        ItemBrowser<Activity> list = new ItemBrowser<>("activity", "activities",
+                List.of(Column.text("Activity"), Column.text("Date"), Column.signed("Amount")),
+                Activity::key, activity -> new ItemBrowser.Entry(() -> icon(activity), name(activity, money),
+                        signed(activity, money), null,
+                        List.of(name(activity, money), money.date(activity.date()), signed(activity, money))));
         list.useOnly(Mode.LIST);
         return list;
     }
 
-    /** Pairs each activity, newest first, with the investment's balance right after it. */
-    public static List<HistoryRow> withBalances(List<Activity> newestFirst) {
-        List<HistoryRow> rows = new ArrayList<>();
-        MonetaryAmount running = null;
-        for (Activity activity : newestFirst.reversed()) {
-            if (running == null) {
-                running = Money.zero(activity.amount().getCurrency());
-            }
-            running = activity.incoming() ? running.add(activity.amount()) : running.subtract(activity.amount());
-            rows.addFirst(new HistoryRow(activity, running));
-        }
-        return rows;
-    }
-
-    /** The details pane for one investment. */
-    public static Component[] investmentDetails(InvestmentSummary investment, MoneyFormat money) {
-        String phone = investment.phone() == null ? "—"
-                : investment.phone() + " · " + investment.phoneType().label();
+    public static Component[] investmentDetails(Investment investment, MoneyFormat money) {
+        String accounts = investment.userAccounts().stream().map(UserAccountName::value).sorted()
+                .reduce((first, second) -> first + ", " + second).orElse("—");
         return new Component[]{
-                Ui.detailsHeader(avatar(investment), investment.investorName(),
-                        "Investment in " + money.currencyLabel(investment.currency())),
+                Ui.detailsHeader(avatar(investment), investment.investorName().value(),
+                        investment.isClosed() ? "Closed investment" : "Investment"),
                 Ui.properties("Money",
-                        Ui.property("With you now", money.format(investment.balance())),
-                        Ui.property("Initial investment", money.format(investment.initialAmount())),
-                        Ui.property("Invested", money.format(investment.totalInvested())),
-                        Ui.property("Withdrawn", money.format(investment.totalWithdrawn())),
-                        Ui.property("Started", money.date(investment.openedOn())),
-                        Ui.property("Last activity", money.date(investment.lastActivity()))),
+                        Ui.property("With you now", money.format(investment.investAmount())),
+                        Ui.property("Initial investment", money.format(investment.history().getFirst().amount())),
+                        Ui.property("Profit sharing", investment.profitSharing().value().toPlainString() + "%"),
+                        Ui.property("Profit share earned", money.format(investment.totalProfit())),
+                        Ui.property("Invested", money.format(total(investment, true))),
+                        Ui.property("Withdrawn", money.format(total(investment, false))),
+                        Ui.property("Started", money.date(investment.investStart().value()))),
                 Ui.properties("Investor",
-                        Ui.property("Identity number", investment.identityNumber()),
-                        Ui.property("Phone", phone),
-                        Ui.property("Email", orDash(investment.email())))};
+                        Ui.property("Investor ID", investment.investorId().value()),
+                        Ui.property("Phone", investment.phone() == null ? "—" : investment.phone().value()),
+                        Ui.property("Email", investment.email() == null ? "—" : investment.email().value()),
+                        Ui.property("User accounts", accounts))};
     }
 
-    /** The details pane for all investments together, with totals for each currency. */
-    public static Component[] portfolioDetails(PortfolioSummary portfolio, MoneyFormat money) {
-        int count = portfolio.investmentCount();
-        List<Component> parts = new ArrayList<>();
-        parts.add(Ui.detailsHeader(Ui.folder(FluentIcon.INVESTMENTS), "Investments", count(count)));
-        for (CurrencyTotals totals : totals(portfolio, money)) {
-            parts.add(Ui.properties(portfolio.totals().size() > 1
-                            ? "Money in " + totals.currency().getCurrencyCode() : "Money",
-                    Ui.property("With you now", money.format(totals.balance())),
-                    Ui.property("Invested", money.format(totals.invested())),
-                    Ui.property("Withdrawn", money.format(totals.withdrawn()))));
-        }
-        parts.add(Ui.text("details-hint", "Select an investment to see its details."));
-        return parts.toArray(Component[]::new);
+    public static Component[] portfolioDetails(List<Investment> investments, MoneyFormat money) {
+        List<Component> details = new ArrayList<>();
+        details.add(Ui.detailsHeader(Ui.folder(FluentIcon.INVESTMENTS), "Investments", count(investments.size())));
+        investments.stream().map(investment -> investment.investAmount().currency()).distinct()
+                .sorted(Comparator.comparing(Currency::getCurrencyCode)).forEach(currency -> {
+                    List<Investment> sameCurrency = investments.stream()
+                            .filter(investment -> investment.investAmount().currency().equals(currency)).toList();
+                    Money balance = sameCurrency.stream().map(Investment::investAmount)
+                            .reduce(Money.zero(currency), Money::add);
+                    details.add(Ui.properties("Money · " + currency.getCurrencyCode(),
+                            Ui.property("With you now", money.format(balance)),
+                            Ui.property("Invested", money.format(total(sameCurrency, currency, true))),
+                            Ui.property("Withdrawn", money.format(total(sameCurrency, currency, false)))));
+                });
+        details.add(Ui.text("details-hint", "Select an investment to see its details."));
+        return details.toArray(Component[]::new);
     }
 
-    /** The totals for each currency, or zero in the default currency when there are no investments yet. */
-    public static List<CurrencyTotals> totals(PortfolioSummary portfolio, MoneyFormat money) {
-        if (!portfolio.totals().isEmpty()) {
-            return portfolio.totals();
-        }
-        MonetaryAmount zero = Money.zero(money.defaultCurrency());
-        return List.of(new CurrencyTotals(money.defaultCurrency(), 0, zero, zero));
+    public static Money total(Investment investment, boolean incoming) {
+        return investment.history().stream().filter(movement -> incoming == incoming(movement))
+                .map(InvestmentMovement::amount)
+                .reduce(Money.zero(investment.investAmount().currency()), Money::add);
     }
 
-    /** For example "1 investment" or "3 investments". */
+    public static Money total(List<Investment> investments, Currency currency, boolean incoming) {
+        return investments.stream().filter(investment -> investment.investAmount().currency().equals(currency))
+                .map(investment -> total(investment, incoming)).reduce(Money.zero(currency), Money::add);
+    }
+
     public static String count(int count) {
         return count + (count == 1 ? " investment" : " investments");
     }
 
-    public static Div avatar(InvestmentSummary investment) {
-        return Ui.avatar(investment.investorName(), seed(investment.id()));
+    public static Div avatar(Investment investment) {
+        return Ui.avatar(investment.investorName().value(),
+                investment.investmentId().value().getLeastSignificantBits() >>> 1);
     }
 
-    static long seed(InvestmentId id) {
-        return id.value().getLeastSignificantBits() >>> 1;
-    }
-
-    static String orDash(String value) {
-        return value == null || value.isEmpty() ? "—" : value;
+    private static boolean incoming(InvestmentMovement movement) {
+        return movement.type() == InvestmentMovement.Type.OPENING || movement.type() == InvestmentMovement.Type.INCREASE;
     }
 
     private static Component icon(Activity activity) {
-        return (activity.incoming() ? ColorIcon.DEPOSIT : ColorIcon.WITHDRAWAL).create();
+        return (activity.profit() != null || incoming(activity.movement())
+                || activity.movement().type() == InvestmentMovement.Type.REOPENING
+                ? ColorIcon.DEPOSIT : ColorIcon.WITHDRAWAL).create();
     }
 
-    private static String name(Activity activity) {
-        return switch (activity.type()) {
-            case OPENED -> "Initial investment";
-            case TOP_UP -> "Added money";
+    private static String name(Activity activity, MoneyFormat money) {
+        if (activity.profit() != null) {
+            return "Profit share of " + money.format(activity.profit().businessProfit());
+        }
+        return switch (activity.movement().type()) {
+            case OPENING -> "Initial investment";
+            case INCREASE -> "Added money";
             case WITHDRAWAL -> "Withdrew money";
+            case CLOSING_WITHDRAWAL -> "Closed investment";
+            case REOPENING -> "Reopened investment";
         };
     }
 
     private static String signed(Activity activity, MoneyFormat money) {
-        return money.signed(activity.amount(), activity.incoming());
+        if (activity.profit() != null) {
+            return "+ " + money.format(activity.profit().investorShare());
+        }
+        if (activity.movement().type() == InvestmentMovement.Type.REOPENING) {
+            return money.format(activity.movement().amount());
+        }
+        return (incoming(activity.movement()) ? "+ " : "− ") + money.format(activity.movement().amount());
     }
 }

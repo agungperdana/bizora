@@ -1,107 +1,158 @@
 package com.adp.bizora.investment.domain;
 
-import com.adp.bizora.investment.domain.InvestmentException.Field;
+import com.adp.bizora.shared.money.Money;
 import org.junit.jupiter.api.Test;
 
-import javax.money.Monetary;
-import javax.money.MonetaryAmount;
 import java.math.BigDecimal;
-import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.util.Currency;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InvestmentTest {
 
-    private static final LocalDate TODAY = LocalDate.of(2026, 12, 29);
-    private static final Clock CLOCK = Clock.fixed(TODAY.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
-    private static final Investor SARI = new Investor(new IdentityNumber("3174 0123 4567 0001"), " Sari  Wulandari ",
-            new EmailAddress(" sari@example.com "), PhoneNumber.parse("0812-3456-7890", "ID"));
+    private static final Currency IDR = Currency.getInstance("IDR");
+    private static final Currency USD = Currency.getInstance("USD");
+    private static final Instant OPENED = Instant.parse("2026-01-01T10:00:00Z");
+    private static final Instant INCREASED = Instant.parse("2026-01-02T10:00:00Z");
+    private static final Instant WITHDRAWN = Instant.parse("2026-01-03T10:00:00Z");
+    private static final Instant CLOSED = Instant.parse("2026-01-04T10:00:00Z");
 
-    private static MonetaryAmount idr(String amount) {
-        return Money.of(new BigDecimal(amount), Monetary.getCurrency("IDR"));
+    private static Money money(String amount, Currency currency) {
+        return new Money(new BigDecimal(amount), currency);
     }
 
-    private static Investment opened() {
-        return Investment.open(InvestmentId.generate(), SARI, idr("10000000"), TODAY.minusDays(10), CLOCK);
-    }
-
-    @Test
-    void keepsTheBalanceFromTheInitialAmountTopUpsAndWithdrawals() {
-        Investment investment = opened();
-        investment.topUp(idr("5000000"), TODAY.minusDays(2), " Bonus ", CLOCK);
-        Movement withdrawal = investment.withdraw(idr("2500000"), TODAY, null, CLOCK);
-
-        assertThat(investment.totalInvested()).isEqualTo(idr("15000000"));
-        assertThat(investment.totalWithdrawn()).isEqualTo(idr("2500000"));
-        assertThat(investment.balance()).isEqualTo(idr("12500000"));
-        assertThat(investment.lastActivity()).isEqualTo(TODAY);
-        assertThat(investment.movements()).extracting(Movement::type)
-                .containsExactly(MovementType.TOP_UP, MovementType.WITHDRAWAL);
-        assertThat(investment.movements().getFirst().note()).hasValue("Bonus");
-        assertThat(withdrawal.amount().getCurrency().getCurrencyCode()).isEqualTo("IDR");
+    private static Investment investment() {
+        return Investment.create(new InvestmentId(UUID.randomUUID()), new InvestorId("INV-001"),
+                new InvestorName("Sari"), new EmailAddress("sari@example.com"), new PhoneNumber("08123456789"), money("100", IDR),
+                new InvestStart(LocalDate.of(2026, 1, 1)), new ProfitSharing(new BigDecimal("30")), OPENED);
     }
 
     @Test
-    void neverGoesBelowZero() {
-        Investment investment = opened();
-
-        assertThatThrownBy(() -> investment.withdraw(idr("10000000.01"), TODAY, null, CLOCK))
-                .isInstanceOfSatisfying(InsufficientBalanceException.class,
-                        e -> assertThat(e.available()).isEqualTo(idr("10000000")));
-        investment.withdraw(idr("10000000"), TODAY, null, CLOCK);
-        assertThat(investment.balance().isZero()).isTrue();
+    void increasesAndPartiallyWithdrawsTheBalance() {
+        Investment investment = investment();
+        investment.increase(money("50", IDR), INCREASED);
+        investment.withdraw(money("40", IDR), WITHDRAWN);
+        assertThat(investment.investAmount()).isEqualTo(money("110", IDR));
+        assertThat(investment.isClosed()).isFalse();
+        assertThat(investment.history()).containsExactly(
+                new InvestmentMovement(InvestmentMovement.Type.OPENING, money("100", IDR), OPENED),
+                new InvestmentMovement(InvestmentMovement.Type.INCREASE, money("50", IDR), INCREASED),
+                new InvestmentMovement(InvestmentMovement.Type.WITHDRAWAL, money("40", IDR), WITHDRAWN));
     }
 
     @Test
-    void acceptsOnlyValidMoneyAndDates() {
-        Investment investment = opened();
-        MonetaryAmount dollars = Money.of(BigDecimal.TEN, Monetary.getCurrency("USD"));
-
-        assertField(() -> investment.topUp(dollars, TODAY, null, CLOCK), Field.CURRENCY);
-        assertField(() -> investment.topUp(idr("0"), TODAY, null, CLOCK), Field.AMOUNT);
-        assertField(() -> investment.topUp(idr("1.005"), TODAY, null, CLOCK), Field.AMOUNT);
-        assertField(() -> investment.topUp(idr("100000000000000000"), TODAY, null, CLOCK), Field.AMOUNT);
-        assertField(() -> investment.topUp(idr("1"), TODAY.plusDays(1), null, CLOCK), Field.DATE);
-        assertField(() -> investment.topUp(idr("1"), TODAY.minusDays(11), null, CLOCK), Field.DATE);
-        assertField(() -> investment.topUp(idr("1"), TODAY, "x".repeat(501), CLOCK), Field.NOTE);
-        assertField(() -> Investment.open(InvestmentId.generate(), SARI, null, TODAY, CLOCK), Field.AMOUNT);
-        assertThat(investment.movements()).isEmpty();
+    void closesByWithdrawingTheRemainingBalanceAndRejectsFurtherOperations() {
+        Investment investment = investment();
+        investment.withdraw(money("40", IDR), WITHDRAWN);
+        assertThat(investment.close(CLOSED)).isEqualTo(money("60", IDR));
+        assertThat(investment.investAmount()).isEqualTo(Money.zero(IDR));
+        assertThat(investment.isClosed()).isTrue();
+        assertThat(investment.history().getLast()).isEqualTo(
+                new InvestmentMovement(InvestmentMovement.Type.CLOSING_WITHDRAWAL, money("60", IDR), CLOSED));
+        assertThatThrownBy(() -> investment.increase(money("1", IDR), CLOSED)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> investment.withdraw(money("1", IDR), CLOSED)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> investment.close(CLOSED)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
-    void normalizesAndChecksTheInvestorsDetails() {
-        assertThat(SARI.name()).isEqualTo("Sari Wulandari");
-        assertThat(SARI.identityNumber().value()).isEqualTo("3174012345670001");
-        assertThat(SARI.email().value()).isEqualTo("sari@example.com");
-        assertThat(new IdentityNumber("a1234567").value()).isEqualTo("A1234567");
-
-        assertField(() -> new IdentityNumber(" "), Field.IDENTITY_NUMBER);
-        assertField(() -> new IdentityNumber("12"), Field.IDENTITY_NUMBER);
-        assertField(() -> new IdentityNumber("1234#5678"), Field.IDENTITY_NUMBER);
-        assertField(() -> new EmailAddress("sari-at-example"), Field.EMAIL);
-        assertField(() -> new Investor(SARI.identityNumber(), "  ", null, null), Field.NAME);
+    void allowsClosingAnAlreadyWithdrawnBalance() {
+        Investment investment = investment();
+        investment.withdraw(money("100", IDR), WITHDRAWN);
+        assertThat(investment.isClosed()).isFalse();
+        assertThat(investment.close(CLOSED)).isEqualTo(Money.zero(IDR));
+        assertThat(investment.isClosed()).isTrue();
+        assertThat(investment.history().getLast()).isEqualTo(
+                new InvestmentMovement(InvestmentMovement.Type.CLOSING_WITHDRAWAL, Money.zero(IDR), CLOSED));
     }
 
     @Test
-    void tellsMobileAndLandlineNumbersApart() {
-        PhoneNumber mobile = PhoneNumber.parse("0812-3456-7890", "ID");
-        PhoneNumber landline = PhoneNumber.parse("(021) 555-0100", "ID");
-
-        assertThat(mobile.number()).isEqualTo("+6281234567890");
-        assertThat(mobile.type()).isEqualTo(PhoneType.MOBILE);
-        assertThat(mobile.display()).isEqualTo("+62 812-3456-7890");
-        assertThat(landline.number()).isEqualTo("+62215550100");
-        assertThat(landline.type()).isEqualTo(PhoneType.LANDLINE);
-        assertThat(PhoneNumber.parse("+65 6123 4567", "ID").type()).isEqualTo(PhoneType.LANDLINE);
-        assertField(() -> PhoneNumber.parse("12", "ID"), Field.PHONE);
-        assertField(() -> PhoneNumber.parse("call me", "ID"), Field.PHONE);
+    void rejectsInvalidMovementsWithoutChangingTheBalance() {
+        Investment investment = investment();
+        assertThatThrownBy(() -> investment.withdraw(money("101", IDR), WITHDRAWN)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> investment.withdraw(money("1", USD), WITHDRAWN)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> investment.increase(money("1", USD), INCREASED)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> investment.withdraw(money("0", IDR), WITHDRAWN)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> investment.increase(money("0", IDR), INCREASED)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> investment.increase(money("-1", IDR), INCREASED)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> investment.withdraw(money("-1", IDR), WITHDRAWN)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> investment.increase(money("1", IDR), null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> investment.withdraw(money("1", IDR), null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> investment.close(null)).isInstanceOf(NullPointerException.class);
+        assertThat(investment.investAmount()).isEqualTo(money("100", IDR));
+        assertThat(investment.history()).hasSize(1);
+        assertThat(investment.isClosed()).isFalse();
     }
 
-    private static void assertField(Runnable action, Field field) {
-        assertThatThrownBy(action::run).isInstanceOfSatisfying(InvestmentException.class,
-                e -> assertThat(e.field()).isEqualTo(field));
+    @Test
+    void historyIsAnImmutableSnapshot() {
+        Investment investment = investment();
+        List<InvestmentMovement> snapshot = investment.history();
+        assertThatThrownBy(snapshot::clear).isInstanceOf(UnsupportedOperationException.class);
+        investment.increase(money("50", IDR), INCREASED);
+        assertThat(snapshot).hasSize(1);
+        assertThat(investment.history()).hasSize(2);
+    }
+
+    @Test
+    void linksUpToThreeDistinctUserAccountsAndAllowsReplacingOne() {
+        Investment investment = investment();
+        UserAccountName first = new UserAccountName("sari");
+        UserAccountName second = new UserAccountName("budi");
+        UserAccountName third = new UserAccountName("maya");
+        UserAccountName fourth = new UserAccountName("raka");
+
+        assertThat(investment.userAccounts()).isEmpty();
+        investment.linkUserAccount(first);
+        investment.linkUserAccount(second);
+        investment.linkUserAccount(third);
+        assertThatThrownBy(() -> investment.linkUserAccount(new UserAccountName(" sari ")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> investment.linkUserAccount(fourth)).isInstanceOf(IllegalStateException.class);
+        assertThat(investment.userAccounts()).containsExactlyInAnyOrder(first, second, third);
+
+        investment.unlinkUserAccount(second);
+        investment.linkUserAccount(fourth);
+        assertThat(investment.userAccounts()).containsExactlyInAnyOrder(first, third, fourth);
+        assertThatThrownBy(() -> investment.unlinkUserAccount(second)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void userAccountReferencesAreImmutableSnapshotsAndRejectNull() {
+        Investment investment = investment();
+        UserAccountName account = new UserAccountName("sari");
+        investment.linkUserAccount(account);
+        Set<UserAccountName> snapshot = investment.userAccounts();
+        assertThatThrownBy(snapshot::clear).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> investment.linkUserAccount(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> investment.unlinkUserAccount(null)).isInstanceOf(NullPointerException.class);
+        investment.unlinkUserAccount(account);
+        assertThat(snapshot).containsExactly(account);
+        assertThat(investment.userAccounts()).isEmpty();
+        assertThatThrownBy(() -> new UserAccountName(" ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UserAccountName(null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void enforcesValueObjectAndOpeningInvariants() {
+        assertThatThrownBy(() -> new InvestorName(" ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ProfitSharing(new BigDecimal("-0.01")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ProfitSharing(new BigDecimal("100.01")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new ProfitSharing(BigDecimal.ZERO)).isNotNull();
+        assertThat(new ProfitSharing(BigDecimal.valueOf(100))).isNotNull();
+        assertThatThrownBy(() -> new InvestmentMovement(InvestmentMovement.Type.CLOSING_WITHDRAWAL,
+                money("-1", IDR), CLOSED)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Investment.create(new InvestmentId(UUID.randomUUID()),
+                new InvestorId("INV-001"), new InvestorName("Sari"), new EmailAddress("sari@example.com"),
+                new PhoneNumber("08123456789"), Money.zero(IDR),
+                new InvestStart(LocalDate.of(2026, 1, 1)), new ProfitSharing(BigDecimal.ZERO), OPENED))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

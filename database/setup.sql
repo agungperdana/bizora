@@ -17,6 +17,9 @@
 -- Running again: step 1 is safe to rerun and resets the password. Step 2
 -- reports "database already exists" if the database was created before; that
 -- error can be ignored, and the remaining steps still apply.
+-- Investment and security (user and role) tables are created by Flyway when Bizora
+-- starts; use a fresh database because migrations from older investment versions
+-- are not included. No default user or password is created.
 
 
 -- 1. Application user and password, without administrative privileges.

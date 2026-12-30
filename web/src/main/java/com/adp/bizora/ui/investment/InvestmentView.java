@@ -1,8 +1,10 @@
 package com.adp.bizora.ui.investment;
 
+import com.adp.bizora.investment.domain.Investment;
 import com.adp.bizora.investment.application.InvestmentService;
-import com.adp.bizora.investment.application.InvestmentSummary;
-import com.adp.bizora.investment.domain.InvestmentId;
+import com.adp.bizora.security.domain.Permission;
+import com.adp.bizora.ui.signin.SignedInUser;
+import jakarta.annotation.security.RolesAllowed;
 import com.adp.bizora.ui.HomeView;
 import com.adp.bizora.ui.MainLayout;
 import com.adp.bizora.ui.component.FluentIcon;
@@ -10,7 +12,8 @@ import com.adp.bizora.ui.component.ItemBrowser;
 import com.adp.bizora.ui.component.MoneyFormat;
 import com.adp.bizora.ui.component.Ui;
 import com.adp.bizora.ui.component.Workspace;
-import com.adp.bizora.ui.investment.InvestmentParts.HistoryRow;
+import com.adp.bizora.ui.investment.InvestmentParts.Activity;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.router.BeforeEvent;
 import com.vaadin.flow.router.HasDynamicTitle;
@@ -18,44 +21,63 @@ import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.Route;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 
-/**
- * One investment: its history of money in and out, with the investor's details in the details pane.
- */
 @Route(value = "investment", layout = MainLayout.class)
+@RolesAllowed("INVESTMENT_VIEW_ALL")
 public class InvestmentView extends Workspace implements HasUrlParameter<String>, HasDynamicTitle {
-
-    private final InvestmentService investments;
+    private final InvestmentService service;
     private final MoneyFormat money;
-    private final InvestmentDialogs dialogs;
-    private final ItemBrowser<HistoryRow> history;
+    private final ItemBrowser<Activity> history;
     private final Button addMoney;
     private final Button withdraw;
-    private InvestmentId investmentId;
+    private final Button close;
+    private final Button reopen;
+    private final Button remove;
+    private final Button accounts;
+    private final Button recordProfit;
+    private UUID investmentId;
     private String title = "Investment · Bizora";
 
-    public InvestmentView(InvestmentService investments, MoneyFormat money, InvestmentDialogs dialogs) {
+    public InvestmentView(InvestmentService service, MoneyFormat money, InvestmentDialogs dialogs,
+                          SignedInUser user) {
         super(FluentIcon.USER::create, "Investment");
-        this.investments = investments;
+        this.service = service;
         this.money = money;
-        this.dialogs = dialogs;
         setPath(new Crumb("Home", HomeView.class), new Crumb("Investments", InvestmentsView.class));
-        addMoney = addAction("Add money", FluentIcon.MONEY_IN, "sage", () -> dialogs.addMoney(investmentId, this::refresh));
-        withdraw = addAction("Withdraw", FluentIcon.MONEY_OUT, "peach", () -> dialogs.withdraw(investmentId, this::refresh));
+        addMoney = addAction("Add money", FluentIcon.MONEY_IN, "sage",
+                () -> dialogs.money(false, investmentId, this::refresh));
+        withdraw = addAction("Withdraw", FluentIcon.MONEY_OUT, "peach",
+                () -> dialogs.money(true, investmentId, this::refresh));
+        close = addAction("Close investment", FluentIcon.DISMISS, "peach",
+                () -> dialogs.closeInvestment(investmentId, this::refresh));
+        reopen = addAction("Reopen", FluentIcon.OPEN, "sage",
+                () -> dialogs.reopenInvestment(investmentId, this::refresh));
+        remove = addAction("Remove", FluentIcon.DISMISS, "peach",
+                () -> dialogs.removeInvestment(investmentId,
+                        () -> UI.getCurrent().navigate(InvestmentsView.class)));
+        reopen.setVisible(user.may(Permission.INVESTMENT_UPDATE));
+        remove.setVisible(user.may(Permission.INVESTMENT_REMOVE));
+        accounts = addAction("User accounts", FluentIcon.USER, "plum",
+                () -> dialogs.accounts(investmentId, this::refresh));
+        Button profit = addAction("Record profit", FluentIcon.MONEY_IN, "honey",
+                () -> dialogs.profit(investmentId, this::refresh));
+        profit.setVisible(user.may(Permission.INVESTMENT_RECORD_PROFIT));
+        this.recordProfit = profit;
+        addMoney.setVisible(user.may(Permission.INVESTMENT_ADD_MONEY));
+        withdraw.setVisible(user.may(Permission.INVESTMENT_WITHDRAW));
+        close.setVisible(user.may(Permission.INVESTMENT_CLOSE));
+        accounts.setVisible(user.may(Permission.INVESTMENT_MANAGE_ACCOUNTS));
         history = InvestmentParts.historyList(money);
-        history.addContextAction("Add money", FluentIcon.MONEY_IN, () -> dialogs.addMoney(investmentId, this::refresh));
-        history.addContextAction("Withdraw", FluentIcon.MONEY_OUT, () -> dialogs.withdraw(investmentId, this::refresh));
         setSearch(history.createSearchField("Search history"));
         content().add(history);
-        addMoney.addClassName("accent-button");
         setSubtitle(history.statusLabel());
     }
 
     @Override
     public void setParameter(BeforeEvent event, String parameter) {
         try {
-            investmentId = InvestmentId.parse(parameter);
+            investmentId = UUID.fromString(parameter);
         } catch (IllegalArgumentException e) {
             investmentId = null;
         }
@@ -69,25 +91,28 @@ public class InvestmentView extends Workspace implements HasUrlParameter<String>
 
     @Override
     public void refresh() {
-        Optional<InvestmentSummary> found = investmentId == null ? Optional.empty() : investments.investment(investmentId);
-        if (found.isEmpty()) {
+        Investment found = investmentId == null ? null : service.investment(investmentId).orElse(null);
+        boolean available = found != null;
+        boolean open = available && !found.isClosed();
+        addMoney.setEnabled(open);
+        withdraw.setEnabled(open);
+        close.setEnabled(open);
+        recordProfit.setEnabled(open);
+        reopen.setEnabled(available && !open);
+        remove.setEnabled(available && !open);
+        accounts.setEnabled(available);
+        if (!available) {
             title = "Investment not found · Bizora";
             setTitle("Investment not found");
-            addMoney.setEnabled(false);
-            withdraw.setEnabled(false);
-            history.setEmptyState(Ui.emptyFolder("We couldn't find this investment.",
-                    "The link may be incorrect.", null));
+            setDetails();
+            history.setEmptyState(Ui.emptyFolder("We couldn't find this investment.", "The link may be incorrect.", null));
             history.setItems(List.of());
             return;
         }
-        InvestmentSummary investment = found.get();
-        title = investment.investorName() + " · Bizora";
-        setTitle(investment.investorName());
-        setIcon(() -> InvestmentParts.avatar(investment));
-        boolean canWithdraw = investment.balance().isPositive();
-        withdraw.setEnabled(canWithdraw);
-        withdraw.setTooltipText(canWithdraw ? null : "Nothing to withdraw");
-        history.setItems(InvestmentParts.withBalances(investments.history(investment.id())));
-        setDetails(InvestmentParts.investmentDetails(investment, money));
+        title = found.investorName().value() + " · Bizora";
+        setTitle(found.investorName().value());
+        setIcon(() -> InvestmentParts.avatar(found));
+        history.setItems(InvestmentParts.history(found));
+        setDetails(InvestmentParts.investmentDetails(found, money));
     }
 }

@@ -8,16 +8,17 @@ bar of commands for the selected item, and pages on a clean sheet. The accent
 color is the plum from the Bizora logo, and plain-language guidance means anyone
 can use it without training.
 
-> **Current status:** **Investments** is fully working and stores its data in
-> PostgreSQL. **Products** and **Sales** show example records to preview their
-> design; they aren't saved yet.
+> **Current status:** Investments are stored in PostgreSQL. Products and Sales
+> show example records. Users sign in with a user name and password, and roles
+> control what they can do.
+> Investment movements are records only and do not transfer funds.
 
 ## Using Bizora
 
-- **Sign in**: Bizora opens on a sign-in page. Enter a user name and password,
-  or choose **Continue with Google**. Sign-in isn't checked yet: any user name
-  and password (or the Google button) opens Bizora, and no user accounts are
-  stored. After signing in, Bizora shows the page you asked for.
+- **Sign in**: Bizora opens on a sign-in page. Enter your user name and
+  password. After signing in, Bizora shows the page you asked for. An account
+  is locked after 5 wrong passwords. Menus and actions you have no permission
+  for are hidden; permission changes apply at your next sign-in.
 - **User menu** (top left): the signed-in user's icon and name. Open it to
   choose the default view (**Large icons** or **Details**), show or hide the
   details pane, see **Keyboard shortcuts**, open **About Bizora** (database
@@ -47,25 +48,53 @@ can use it without training.
 Bizora remembers your view and whether the details pane is open while you use
 it.
 
+The shared domain's `ExchangeRate` requires the time the rate was observed. A
+conversion returns a `Money` value; retain the rate separately when an audit
+record is needed.
+
 ## Features
+
+The behaviour of every menu and flow is described as [BDD scenarios](docs/bdd/README.md).
 
 - **Home**: Quick access folders, your money at a glance (with you now, total
   invested, total withdrawn), and recent activity.
-- **Investments**: record each investment with the investor's identity number
-  (NIK, passport, or other ID), name, optional email, and optional phone, plus
-  the initial amount in any currency. Bizora recognizes whether a phone number
-  is mobile or landline.
+- **Investments**: record the investor's name, email and phone,
+  initial amount and currency, start date, and profit-sharing percentage
+  (50 by default). All fields are required, and an investor ID and email can
+  each belong to only one investment.
+  You enter the investor ID (up to 50 characters); each ID can belong to one
+  investment. **User accounts** manages up to three account names.
 - **Add money**: record more money an investor puts into an investment.
 - **Withdraw money**: record money an investor takes back. Bizora shows how
   much is available and never lets an investment go below zero.
+- **Close investment**: record withdrawal of its remaining balance and prevent
+  further money movements. Link up to three symbolic user-account names from
+  the investment page; these names are not authenticated or verified.
 - **Investment tracking**: each investment has a page with the investor's
-  details, current balance, totals, and full history with a running balance.
+  details, current balance, totals, and full movement history.
   Totals are kept per currency; amounts in different currencies are never
   added together.
 - **Products**: your catalog with category, code, stock, price, and a "Low
   stock" badge, plus totals. *(Example data.)*
 - **Sales**: recent orders with items, channel, date, and amount, plus total
   sales and average order. *(Example data.)*
+- **Investor** (under **Investments**): users with the `INVESTOR` role, and only
+  they, see this page with the investments linked to their user name, their
+  history and profit shares, and those investments' user accounts.
+- **Profit**: **Record profit** on an investment takes the business profit and
+  records the investor's share by the profit-sharing percentage. It does not
+  change the balance.
+- **Close, reopen, remove**: closing an investment disables its investor
+  accounts and **Reopen** enables them again. Only a closed investment can be
+  removed, which also deletes those accounts. Accounts with another role, or
+  still used by another investment, are left alone.
+- **Requests**: investors ask on the **Investor** page to add money, withdraw,
+  or close an investment. Staff handle them under **Investments > Requests**
+  (**Manage requests**); approving also needs the permission for the action.
+  An approved withdrawal of the whole balance also closes the investment; the
+  investor is warned before asking for it. Requests appear as folders, grouped
+  and colored by status; selecting one shows its details and actions on the
+  right. The menu counts the requests still waiting for an answer.
 - **Responsive layout**: on tablets and phones the details pane moves below
   the items and the navigation pane becomes a bottom bar.
 
@@ -78,7 +107,6 @@ it.
 | User interface | Vaadin 25 (server-side Java UI)    |
 | Persistence    | Jakarta Persistence (JPA), Hibernate, PostgreSQL |
 | Money          | JSR 354 Money API, Moneta          |
-| Phone numbers  | libphonenumber                     |
 | Migrations     | Flyway                             |
 | Build          | Gradle 9 (wrapper included)        |
 
@@ -86,12 +114,20 @@ it.
 
 ```text
 Bizora\
+├── shared\                   Shared domain value objects, including Money and exchange rates
+├── security\                 Users, roles, permissions and sign-in (DDD)
+│   └── src\main\
+│       ├── java\com\adp\bizora\security\
+│       │   ├── domain\                      User and Role aggregates, repository interfaces
+│       │   ├── application\                 Transactional use cases
+│       │   └── infrastructure\              JPA persistence and password hashing
+│       └── resources\db\migration\           Flyway scripts for user and role tables
 ├── investment\               Investments: open, add money, withdraw money (DDD)
 │   └── src\main\
 │       ├── java\com\adp\bizora\investment\
-│       │   ├── domain\                  Investment aggregate, value objects, repository port
-│       │   ├── application\             InvestmentService use cases, commands, read models
-│       │   └── infrastructure\persistence\  JPA repository, attribute converters, data migration
+│       │   ├── domain\                      Investment aggregate, value objects, repository interface
+│       │   ├── application\                 Transactional use cases
+│       │   └── infrastructure\persistence\  JPA implementation of the repository
 │       └── resources\db\migration\           Flyway scripts for investment tables
 ├── web\                      Vaadin UI and Spring Boot application entry point
 │   └── src\main\
@@ -99,6 +135,7 @@ Bizora\
 │       │   ├── BizoraApplication.java   Application starter
 │       │   └── ui\                      Layout, Home, Products, Sales
 │       │       ├── investment\          Investments pages and dialogs
+│       │       ├── security\            Users and Roles pages and dialogs
 │       │       └── component\           Shared UI helpers (icons, money format)
 │       └── resources\
 │           ├── application.yaml         Application configuration
@@ -141,6 +178,7 @@ any SQL tool. It creates:
 | Password           | `bizora`  | Password for the application user               |
 | Database           | `bizora`  | Stores the application's data; owned by `bizora`|
 
+Use a fresh database: migrations from older investment versions are not included.
 The application user owns the `bizora` database, so it can create and manage the
 application's tables. You don't create tables yourself: Bizora creates and
 upgrades them automatically with Flyway when it starts. It cannot create other databases or roles, and other
@@ -191,6 +229,14 @@ configuration.
 | `BIZORA_DB_URL`      | `jdbc:postgresql://localhost:5432/bizora` |
 | `BIZORA_DB_USERNAME` | `bizora`                                  |
 | `BIZORA_DB_PASSWORD` | `bizora`                                  |
+| `BIZORA_SERVER_ADDRESS` | `127.0.0.1` (this computer only)       |
+
+Bizora serves plain HTTP, so put it behind HTTPS before setting
+`BIZORA_SERVER_ADDRESS` to a network address.
+
+To create the first administrator, set `BIZORA_ADMIN_USERNAME` and
+`BIZORA_ADMIN_PASSWORD` before starting Bizora. They are used only while no
+administrator exists, so you can remove them afterwards.
 
 If you changed any value in step 2, set the matching variable. For example, in
 PowerShell for the current session:
@@ -214,7 +260,6 @@ bizora:
     symbol: Rp          # shown before amounts in the default currency
     locale: id-ID       # number format: thousands and decimal separators
     fraction-digits: 0  # decimals shown
-  phone-region: ID      # country of phone numbers typed without a country code
 ```
 
 #### Company name
@@ -244,12 +289,26 @@ creates its tables in the `bizora` database.
 
 ### 5. Start using it
 
-1. Sign in with any user name and password, or choose **Continue with Google**.
-2. On **Home**, choose **New investment**. Enter the investor's identity
-   number and name (email and phone are optional) and the initial amount.
+1. Sign in with the first administrator's user name and password.
+2. On **Home**, choose **New investment**. Enter the investor ID and name, initial
+   amount, currency, start date and profit-sharing percentage.
 3. On the investment's page, choose **Add money** when the investor adds more.
 4. Use **Withdraw** when an investor takes money back.
 5. Open **Investments** to see all investments and the totals.
+An investor's email becomes one of the investment's (at most three) user
+accounts. A few moments later Bizora creates a user with the email as both user
+name and initial password, unless that user already exists. **Anyone who knows
+the email can sign in**, so change these passwords (**Users**) before others can
+reach Bizora. The new user gets the `INVESTOR` role, which starts without
+permissions.
+
+6. Use **Roles** to add roles and choose their permissions, and **Users** to add
+   users, assign roles, change passwords, and disable or unlock accounts.
+
+Users and roles are stored in the database, with passwords hashed (bcrypt). The
+built-in `ADMIN` role has every permission. Anyone who may edit users or roles
+can give themselves more rights, so grant those permissions carefully. Investors
+need no permission for their own investments on the **Investor** page.
 
 ## Development
 
@@ -272,49 +331,25 @@ application starts, and Hibernate then validates the entities against the
 schema (`ddl-auto: validate`). When adding a script:
 
 - Never edit a script that has already run; add a new one instead.
-- Version numbers must be unique across **all** modules (for example, `V1`,
-  `V2`, and `V3` are taken by `investment`).
-
-Upgrading from the first version keeps your data:
-
-- `V2` renames the old tables to `legacy_investor` and
-  `legacy_investment_transaction`, unchanged, and creates the investment
-  tables.
-- `V3` (`V3__Carry_over_legacy_investors`, a Java migration in
-  `infrastructure.persistence.migration`) turns each investor with at least
-  one deposit into an investment.
-  - Their first deposit becomes the initial amount, and later deposits and
-    withdrawals become its history.
-  - Amounts are in `bizora.currency.code`.
-  - Phone numbers and emails are copied when they are valid.
-  - The identity number is set to `LEGACY-<old id>`, because the old records
-    had none.
-
-Investors without any deposit, notes on investors and first deposits, and
-invalid phone numbers or emails remain only in the legacy tables. After
-checking the upgrade, you can remove those tables with
-`DROP TABLE legacy_investment_transaction; DROP TABLE legacy_investor;`.
+- Version numbers must be unique across **all** modules (`V1` and `V2` are used
+  by investment, `V3` by security). The current schema targets fresh databases and
+  does not migrate data from earlier investment implementations.
 
 ### Investment module design
 
 The `investment` module follows domain-driven design:
 
-- **Domain** (`domain`): the `Investment` aggregate root owns its `Movement`
-  entities (money added or withdrawn) and enforces the rules: positive amounts
-  in the investment's currency, no future dates, and no withdrawal above the
-  balance. `InvestmentId`, `Investor`, `IdentityNumber`, `EmailAddress`, and
-  `PhoneNumber` are value objects. Money is a JSR 354 `MonetaryAmount`.
-- **Application** (`application`): `InvestmentService` runs the use cases in
-  transactions and returns read models (`InvestmentSummary`, `Activity`,
-  `PortfolioSummary`).
-- **Infrastructure** (`infrastructure.persistence`): `JpaInvestmentRepository`
-  implements the domain's `InvestmentRepository` with the standard
-  `EntityManager`, and JPA attribute converters store value objects and
-  currencies.
-
-Mappings use only standard `jakarta.persistence` annotations. The module
-compiles against the Jakarta Persistence and Money APIs only; their
-implementations, Hibernate and Moneta, are runtime dependencies.
+- **Domain** (`domain`): `Investment` owns the history and account-name
+  references, enforces positive movements in one currency, and derives its
+  balance from history. `InvestmentRepository` defines how investments are
+  stored. Shared `Money` is in the `shared` module.
+- **Application** (`application`): `InvestmentService` runs each use case in a
+  transaction and depends only on the domain.
+- **Persistence** (`infrastructure.persistence`): `JpaInvestmentRepository`
+  reconstructs the aggregate, locks it before changes, and writes its history
+  and account-name references. A unique constraint enforces one investment per
+  investor ID. To replace JPA, provide another `InvestmentRepository` that
+  takes part in Spring transactions.
 
 ### Brand assets and icons
 

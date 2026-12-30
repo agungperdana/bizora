@@ -111,6 +111,8 @@ public class ItemBrowser<T> extends Div {
     private T selected;
     private Consumer<T> openHandler;
     private Component emptyState;
+    private List<String> groups = List.of();
+    private Function<T, String> groupOf;
 
     public ItemBrowser(String singular, String plural, List<Column> columns,
                        Function<T, Object> key, Function<T, Entry> describe) {
@@ -165,6 +167,16 @@ public class ItemBrowser<T> extends Div {
     /** Called when an item is opened by double-clicking it or pressing Enter. */
     public void setOpenHandler(Consumer<T> openHandler) {
         this.openHandler = openHandler;
+        render();
+    }
+
+    /**
+     * Shows the large icons under a heading for each group, in the order given. Groups without items are
+     * left out, and so are items whose group isn't listed.
+     */
+    public void groupBy(List<String> groups, Function<T, String> groupOf) {
+        this.groups = List.copyOf(groups);
+        this.groupOf = groupOf;
         render();
     }
 
@@ -291,6 +303,10 @@ public class ItemBrowser<T> extends Div {
                     "Check the spelling, or search for something else.", null));
             return;
         }
+        if (mode == Mode.GRID && groupOf != null) {
+            renderGroups();
+            return;
+        }
         if (mode == Mode.LIST) {
             Div header = Ui.div("item-row item-head");
             header.getElement().setAttribute("aria-hidden", "true");
@@ -299,6 +315,23 @@ public class ItemBrowser<T> extends Div {
             items.add(header);
         }
         visible.forEach(item -> items.add(node(item)));
+    }
+
+    private void renderGroups() {
+        items.setClassName("icon-groups");
+        for (String group : groups) {
+            List<T> members = visible.stream().filter(item -> group.equals(groupOf.apply(item))).toList();
+            if (members.isEmpty()) {
+                continue;
+            }
+            Div grid = Ui.div("icon-grid");
+            members.forEach(item -> grid.add(node(item)));
+            Div section = Ui.div("icon-group group-" + group.toLowerCase(Locale.ROOT),
+                    Ui.text("group-title", group + " (" + members.size() + ")"), grid);
+            section.getElement().setAttribute("role", "group");
+            section.getElement().setAttribute("aria-label", group);
+            items.add(section);
+        }
     }
 
     private Div node(T item) {

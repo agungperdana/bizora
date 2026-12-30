@@ -16,6 +16,7 @@ import java.util.List;
 
 @Route(value = "products", layout = MainLayout.class)
 @PageTitle("Products · Bizora")
+@jakarta.annotation.security.PermitAll
 public class ProductsView extends Workspace {
 
     private static final int LOW_STOCK = 10;

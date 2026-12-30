@@ -18,6 +18,7 @@ import java.util.List;
 
 @Route(value = "sales", layout = MainLayout.class)
 @PageTitle("Sales · Bizora")
+@jakarta.annotation.security.PermitAll
 public class SalesView extends Workspace {
 
     record Order(String number, String items, String channel, LocalDate date, BigDecimal amount) {

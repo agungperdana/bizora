@@ -4,17 +4,27 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Stores and finds investments. The domain defines what it needs; the infrastructure layer implements it.
+ * Stores investments. Implementations take part in the caller's transaction.
  */
 public interface InvestmentRepository {
 
-    /** Stores a new investment. Changes to an investment that was found are saved automatically. */
-    void add(Investment investment);
+    /** All investments, ordered by investor name. */
+    List<Investment> findAll();
 
-    Optional<Investment> find(InvestmentId id);
+    Optional<Investment> findById(InvestmentId id);
 
-    /** Finds an investment and locks it until the transaction ends, so its balance can't change meanwhile. */
+    /** Like {@link #findById}, but blocks other updates of the investment until the transaction ends. */
     Optional<Investment> findForUpdate(InvestmentId id);
 
-    List<Investment> findAll();
+    boolean existsByInvestorId(InvestorId investorId);
+
+    boolean existsByEmail(EmailAddress email);
+
+    void add(Investment investment);
+
+    /** Stores the changes made to an investment that was added before. */
+    void save(Investment investment);
+
+    /** Deletes an investment together with its history. */
+    void remove(InvestmentId id);
 }

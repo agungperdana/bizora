@@ -1,3 +1,6 @@
+server:
+  # Only this computer can connect unless another address is set.
+  address: ${BIZORA_SERVER_ADDRESS:127.0.0.1}
 vaadin:
   launch-browser: true
 spring:
@@ -19,6 +22,10 @@ bizora:
   # The name of the company using Bizora, shown beside the logo, on the sign-in page, in the user menu,
   # and in the browser tab title. Leave it empty to show only "Bizora".
   company-name: ${BIZORA_COMPANY_NAME:}
+  # The first administrator, created at startup only while there is none.
+  admin:
+    username: ${BIZORA_ADMIN_USERNAME:}
+    password: ${BIZORA_ADMIN_PASSWORD:}
   # The currency new investments use unless another is chosen, and how it is shown.
   currency:
     code: IDR

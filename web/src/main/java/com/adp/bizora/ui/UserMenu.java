@@ -1,6 +1,5 @@
 package com.adp.bizora.ui;
 
-import com.adp.bizora.investment.domain.Money;
 import com.adp.bizora.ui.component.Company;
 import com.adp.bizora.ui.component.FluentIcon;
 import com.adp.bizora.ui.component.ItemBrowser;
@@ -8,7 +7,7 @@ import com.adp.bizora.ui.component.ItemBrowser.Mode;
 import com.adp.bizora.ui.component.MoneyFormat;
 import com.adp.bizora.ui.component.Ui;
 import com.adp.bizora.ui.component.Workspace;
-import com.adp.bizora.ui.signin.CurrentUser;
+import com.adp.bizora.ui.signin.SignedInUser;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -30,16 +29,18 @@ class UserMenu extends Button {
     private final String databaseUrl;
     private final MoneyFormat money;
     private final Company company;
+    private final SignedInUser user;
 
-    UserMenu(String databaseUrl, MoneyFormat money, Company company) {
+    UserMenu(String databaseUrl, MoneyFormat money, Company company, SignedInUser user) {
         this.databaseUrl = databaseUrl;
         this.money = money;
         this.company = company;
+        this.user = user;
         addClassName("user-button");
-        setAriaLabel(CurrentUser.name() + ", settings");
+        setAriaLabel(user.name() + ", settings");
         setTooltipText("Settings");
         Div chevron = Ui.div("user-chevron", FluentIcon.CHEVRON_DOWN.create());
-        getElement().appendChild(avatar().getElement(), Ui.text("user-name", CurrentUser.name()).getElement(),
+        getElement().appendChild(avatar().getElement(), Ui.text("user-name", user.name()).getElement(),
                 chevron.getElement());
 
         menu = new ContextMenu(this);
@@ -50,11 +51,9 @@ class UserMenu extends Button {
 
     private void build() {
         menu.removeAll();
-        Div copy = Ui.div("menu-header-copy", Ui.text("menu-header-name", CurrentUser.name()));
+        Div copy = Ui.div("menu-header-copy", Ui.text("menu-header-name", user.name()));
         company.name().ifPresent(name -> copy.add(Ui.text("menu-header-company", name)));
-        copy.add(Ui.text("menu-header-detail", CurrentUser.get()
-                .map(user -> user.method().description())
-                .orElse("Settings for this session")));
+        copy.add(Ui.text("menu-header-detail", "Signed in"));
         menu.addComponent(Ui.div("menu-header", avatar(), copy));
         menu.addSeparator();
 
@@ -74,7 +73,7 @@ class UserMenu extends Button {
         menu.addItem(item(FluentIcon.KEYBOARD, "Keyboard shortcuts", false), event -> shortcuts());
         menu.addItem(item(FluentIcon.INFO, "About Bizora", false), event -> about());
         menu.addSeparator();
-        menu.addItem(item(FluentIcon.SIGN_OUT, "Sign out", false), event -> CurrentUser.signOut());
+        menu.addItem(item(FluentIcon.SIGN_OUT, "Sign out", false), event -> user.signOut());
     }
 
     /** Shows the current page again with the new setting, and updates the menu's checkmarks. */
@@ -123,9 +122,9 @@ class UserMenu extends Button {
         Div installation = Ui.properties("This installation");
         company.name().ifPresent(name -> installation.add(Ui.property("Company", name)));
         installation.add(
-                Ui.property("User", CurrentUser.name()),
+                Ui.property("User", user.name()),
                 Ui.property("Database", databaseUrl),
-                Ui.property("Money format", money.format(Money.of(new BigDecimal("1250000"),
+                Ui.property("Money format", money.format(MoneyFormat.of(new BigDecimal("1250000"),
                         money.defaultCurrency()))),
                 Ui.property("Java", System.getProperty("java.version")));
         open("About Bizora", Ui.div("about",

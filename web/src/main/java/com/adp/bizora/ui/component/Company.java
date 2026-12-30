@@ -7,7 +7,7 @@ import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.server.ServiceInitEvent;
 import com.vaadin.flow.server.VaadinServiceInitListener;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.Optional;
 
@@ -23,7 +23,12 @@ public class Company implements VaadinServiceInitListener {
 
     private final String name;
 
-    public Company(@Value("${bizora.company-name:}") String name) {
+    @Autowired
+    public Company(BizoraProperties properties) {
+        this(properties.companyName());
+    }
+
+    public Company(String name) {
         this.name = name == null ? "" : name.strip().replaceAll("\\s+", " ");
     }
 

@@ -1,7 +1,7 @@
 package com.adp.bizora.ui.component;
 
-import com.adp.bizora.investment.domain.Money;
-import org.springframework.beans.factory.annotation.Value;
+import com.adp.bizora.shared.money.Money;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.money.CurrencyUnit;
@@ -28,19 +28,23 @@ import java.util.stream.Stream;
 public class MoneyFormat {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    private static final int MAX_FRACTION_DIGITS = 12;
 
     private final CurrencyUnit defaultCurrency;
     private final String symbol;
     private final int fractionDigits;
     private final DecimalFormatSymbols symbols;
 
-    public MoneyFormat(@Value("${bizora.currency.code:IDR}") String currencyCode,
-                       @Value("${bizora.currency.symbol:Rp}") String symbol,
-                       @Value("${bizora.currency.locale:id-ID}") String locale,
-                       @Value("${bizora.currency.fraction-digits:0}") int fractionDigits) {
+    @Autowired
+    public MoneyFormat(BizoraProperties properties) {
+        this(properties.currency().code(), properties.currency().symbol(), properties.currency().locale(),
+                properties.currency().fractionDigits());
+    }
+
+    public MoneyFormat(String currencyCode, String symbol, String locale, int fractionDigits) {
         this.defaultCurrency = Monetary.getCurrency(currencyCode);
         this.symbol = symbol;
-        this.fractionDigits = Math.min(fractionDigits, Money.MAX_FRACTION_DIGITS);
+        this.fractionDigits = Math.min(fractionDigits, MAX_FRACTION_DIGITS);
         this.symbols = DecimalFormatSymbols.getInstance(Locale.forLanguageTag(locale));
     }
 
@@ -79,7 +83,11 @@ public class MoneyFormat {
 
     /** An amount in the default currency, for example {@code Rp 10.000.000}. */
     public String format(BigDecimal amount) {
-        return format(Money.of(amount, defaultCurrency));
+        return format(of(amount, defaultCurrency));
+    }
+
+    public String format(Money amount) {
+        return format(of(amount.amount(), Monetary.getCurrency(amount.currency().getCurrencyCode())));
     }
 
     /** With a plus or minus sign, for example {@code + Rp 10.000.000}. */
@@ -89,7 +97,8 @@ public class MoneyFormat {
 
     /** The amount without the currency, for example {@code 10.000.000}. */
     public String number(MonetaryAmount amount) {
-        return number(Money.toDecimal(amount), amount.getCurrency());
+        return number(amount == null ? BigDecimal.ZERO : amount.getNumber().numberValue(BigDecimal.class),
+                amount == null ? defaultCurrency : amount.getCurrency());
     }
 
     public String number(BigDecimal number, CurrencyUnit currency) {
@@ -141,10 +150,18 @@ public class MoneyFormat {
         if (amount.stripTrailingZeros().scale() > digits) {
             throw new IllegalArgumentException("Please use at most " + digits + " decimal places.");
         }
-        return Money.of(amount, currency);
+        return of(amount, currency);
     }
 
     private int fractionDigits(CurrencyUnit currency) {
-        return currency.equals(defaultCurrency) ? fractionDigits : Money.fractionDigits(currency);
+        return currency.equals(defaultCurrency) ? fractionDigits
+                : Math.max(0, Math.min(MAX_FRACTION_DIGITS, currency.getDefaultFractionDigits()));
+    }
+
+    public static MonetaryAmount of(BigDecimal amount, CurrencyUnit currency) {
+        return Monetary.getDefaultAmountFactory()
+                .setCurrency(currency)
+                .setNumber(amount)
+                .create();
     }
 }

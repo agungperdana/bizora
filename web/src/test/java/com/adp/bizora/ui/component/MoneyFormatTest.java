@@ -1,12 +1,13 @@
 package com.adp.bizora.ui.component;
 
-import com.adp.bizora.investment.domain.Money;
+import com.adp.bizora.shared.money.Money;
 import org.junit.jupiter.api.Test;
 
 import javax.money.CurrencyUnit;
 import javax.money.Monetary;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Currency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,10 +21,12 @@ class MoneyFormatTest {
 
     @Test
     void formatsTheDefaultCurrencyWithItsSymbolAndOthersWithTheirCode() {
-        assertThat(rupiah.format(Money.of(new BigDecimal("12500000"), IDR))).isEqualTo("Rp 12.500.000");
-        assertThat(rupiah.format(Money.zero(IDR))).isEqualTo("Rp 0");
-        assertThat(rupiah.format(Money.of(new BigDecimal("2500.5"), USD))).isEqualTo("USD 2.500,50");
-        assertThat(rupiah.signed(Money.of(new BigDecimal("1000"), IDR), false)).isEqualTo("\u2212 Rp 1.000");
+        assertThat(rupiah.format(MoneyFormat.of(new BigDecimal("12500000"), IDR))).isEqualTo("Rp 12.500.000");
+        assertThat(rupiah.format(MoneyFormat.of(BigDecimal.ZERO, IDR))).isEqualTo("Rp 0");
+        assertThat(rupiah.format(MoneyFormat.of(new BigDecimal("2500.5"), USD))).isEqualTo("USD 2.500,50");
+        assertThat(rupiah.format(new Money(new BigDecimal("2500"), Currency.getInstance("JPY"))))
+                .isEqualTo("JPY 2.500");
+        assertThat(rupiah.signed(MoneyFormat.of(new BigDecimal("1000"), IDR), false)).isEqualTo("\u2212 Rp 1.000");
         assertThat(rupiah.date(LocalDate.of(2026, 12, 29))).isEqualTo("29 Dec 2026");
         assertThat(rupiah.currencies().getFirst()).isEqualTo(IDR);
         assertThat(rupiah.currencyLabel(USD)).isEqualTo("USD · US Dollar");
@@ -31,9 +34,11 @@ class MoneyFormatTest {
 
     @Test
     void readsAmountsAsPeopleTypeThem() {
-        assertThat(rupiah.parse("10.000.000", IDR)).isEqualTo(Money.of(new BigDecimal("10000000"), IDR));
-        assertThat(rupiah.parse("  Rp 1.500 ", IDR)).isEqualTo(Money.of(new BigDecimal("1500"), IDR));
-        assertThat(rupiah.parse("USD 1.234,56", USD)).isEqualTo(Money.of(new BigDecimal("1234.56"), USD));
+        assertThat(rupiah.parse("10.000.000", IDR)).isEqualTo(MoneyFormat.of(new BigDecimal("10000000"), IDR));
+        assertThat(rupiah.parse("  Rp 1.500 ", IDR)).isEqualTo(MoneyFormat.of(new BigDecimal("1500"), IDR));
+        assertThat(rupiah.parse("USD 1.234,56", USD)).isEqualTo(MoneyFormat.of(new BigDecimal("1234.56"), USD));
+        assertThat(rupiah.parse("JPY 1.234", Monetary.getCurrency("JPY")))
+                .isEqualTo(MoneyFormat.of(new BigDecimal("1234"), Monetary.getCurrency("JPY")));
     }
 
     @Test

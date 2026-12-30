@@ -1,0 +1,12 @@
+plugins {
+    id 'bizora.java-conventions'
+    id 'java-library'
+}
+
+description = 'Shared domain value objects'
+
+dependencies {
+    testImplementation platform(libs.spring.boot.dependencies)
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly libs.junit.platform.launcher
+}

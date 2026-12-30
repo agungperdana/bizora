@@ -1,0 +1,1 @@
+ALTER TABLE bizora_investment_request ADD COLUMN seen BOOLEAN NOT NULL DEFAULT FALSE;
