@@ -52,7 +52,7 @@ public class InvestmentsView extends Workspace {
                                 money.format(InvestmentParts.total(item, true)),
                                 money.format(InvestmentParts.total(item, false)), money.format(item.investAmount()))));
         browser.setOpenHandler(item -> UI.getCurrent().navigate(InvestmentView.class, item.investmentId().value().toString()));
-        Button first = new Button("New investment", event -> dialogs.newInvestment(this::refresh));
+        Button first = new Button(Ui.translate("New investment"), event -> dialogs.newInvestment(this::refresh));
         first.addClassName("accent-button");
         first.setVisible(mayCreate);
         browser.setEmptyState(Ui.emptyFolder("This folder is empty.",

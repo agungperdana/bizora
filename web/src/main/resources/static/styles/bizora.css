@@ -1139,6 +1139,56 @@ vaadin-text-field.search-box .fi {
     border-radius: 4px;
 }
 
+.small-icon-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+}
+
+.small-icon-grid .tile {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 8px;
+    padding: 6px 8px;
+    text-align: left;
+}
+
+.small-icon-grid .tile-icon {
+    grid-row: 1 / 4;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+}
+
+.small-icon-grid .tile-icon > .avatar {
+    width: 24px;
+    height: 24px;
+}
+
+.small-icon-grid .avatar-initials {
+    font-size: 9px;
+}
+
+.small-icon-grid .tile-title,
+.small-icon-grid .tile-caption,
+.small-icon-grid .tile-badge {
+    grid-column: 2;
+    min-width: 0;
+}
+
+.small-icon-grid .tile-title {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.small-icon-grid .tile-caption {
+    overflow-wrap: anywhere;
+}
+
+.small-icon-grid .tile-badge {
+    justify-self: start;
+}
+
 .icon-group > .icon-grid {
     min-height: 0;
     padding-bottom: 16px;
@@ -1355,6 +1405,11 @@ vaadin-text-field.search-box .fi {
     max-width: 960px;
 }
 
+.loan-totals {
+    margin-bottom: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
 .drive {
     display: flex;
     align-items: center;
@@ -1448,6 +1503,87 @@ vaadin-text-field.search-box .fi {
 
 .info-bar-message {
     color: var(--text);
+}
+
+/* Product pages */
+
+.product-tabs::part(content) {
+    padding: 16px 0;
+}
+
+.product-overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.product-overview > .details-header {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 4px 14px;
+    text-align: left;
+}
+
+.product-overview .details-icon {
+    grid-row: span 2;
+    width: 64px;
+    height: 64px;
+    margin: 0;
+}
+
+.product-overview .details-title {
+    align-self: end;
+}
+
+.product-overview .details-subtitle {
+    align-self: start;
+}
+
+.product-overview .properties {
+    padding: 16px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+}
+
+.product-overview .property {
+    grid-template-columns: minmax(120px, .8fr) minmax(0, 1.2fr);
+}
+
+.product-overview .property-value {
+    overflow-wrap: anywhere;
+}
+
+.product-section {
+    min-width: 0;
+}
+
+.product-section-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.product-record-count {
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+.product-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.product-form-fields vaadin-text-field,
+.product-form-fields vaadin-combo-box,
+.product-form-fields vaadin-date-picker {
+    width: 100%;
+    min-width: 0;
 }
 
 /* Dialogs, like the Windows 11 content dialog */
@@ -1943,6 +2079,14 @@ vaadin-notification-card.app-toast::part(overlay) {
 }
 
 @media (max-width: 560px) {
+    .product-form-fields .form-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .product-overview .property {
+        grid-template-columns: minmax(100px, .8fr) minmax(0, 1.2fr);
+    }
+
     .icon-grid {
         grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
     }

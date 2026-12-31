@@ -34,7 +34,7 @@ final class RequestParts {
         return switch (request.status()) {
             case PENDING -> "Waiting";
             case APPROVED -> "Approved";
-            case REJECTED -> request.note() == null ? "Rejected" : "Rejected: " + request.note();
+            case REJECTED -> request.note() == null ? "Rejected" : Ui.translate("Rejected: {0}", request.note());
         };
     }
 

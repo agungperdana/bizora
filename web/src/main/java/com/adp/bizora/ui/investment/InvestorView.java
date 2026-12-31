@@ -59,7 +59,7 @@ public class InvestorView extends Workspace {
                         (request.amount() == null ? "" : RequestParts.amount(request, money) + " · ")
                                 + RequestParts.date(request, money),
                         RequestParts.badge(request), List.of(RequestParts.name(request))));
-        requests.useOnly(ItemBrowser.Mode.GRID);
+        requests.useOnly(ItemBrowser.Mode.SMALL_ICONS);
         requests.groupBy(RequestParts.GROUPS, RequestParts::badge);
         requests.addSelectionListener(selection -> showDetails(chooser.getValue()));
         requests.setEmptyState(Ui.text("details-hint", "You haven't sent any requests."));

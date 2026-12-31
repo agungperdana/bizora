@@ -45,7 +45,7 @@ public class RequestsView extends Workspace {
                                 : " · " + RequestParts.amount(item.request(), money)),
                         RequestParts.badge(item.request()),
                         List.of(name(item))));
-        browser.useOnly(ItemBrowser.Mode.GRID);
+        browser.useOnly(ItemBrowser.Mode.SMALL_ICONS);
         browser.groupBy(RequestParts.GROUPS, item -> RequestParts.badge(item.request()));
         browser.setEmptyState(Ui.emptyFolder("No requests yet.", "", null));
         setSearch(browser.createSearchField("Search requests"));
@@ -100,7 +100,7 @@ public class RequestsView extends Workspace {
     }
 
     private static Button action(String label, FluentIcon icon, String tone, Runnable onClick) {
-        Button button = new Button(label, Ui.div("command-icon tone-" + tone, icon.create()),
+        Button button = new Button(Ui.translate(label), Ui.div("command-icon tone-" + tone, icon.create()),
                 event -> onClick.run());
         button.addClassName("header-button");
         return button;

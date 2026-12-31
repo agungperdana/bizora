@@ -20,7 +20,7 @@ class PermissionGrid extends Div {
     PermissionGrid() {
         addClassName("permission-grid");
         getElement().setAttribute("role", "group");
-        getElement().setAttribute("aria-label", "Permissions");
+        getElement().setAttribute("aria-label", Ui.translate("Permissions"));
         add(Ui.text("permission-head", "Permissions"));
         ACTIONS.forEach(action -> add(Ui.text("permission-head permission-cell", action)));
 
@@ -34,6 +34,14 @@ class PermissionGrid extends Div {
                 extra("Manage accounts", Permission.INVESTMENT_MANAGE_ACCOUNTS),
                 extra("Record profit", Permission.INVESTMENT_RECORD_PROFIT),
                 extra("Manage requests", Permission.INVESTMENT_REQUEST_MANAGE)));
+        add(Ui.div("permission-extras",
+                Ui.text("permission-group", "Loans"),
+                extra("View loans", Permission.LOAN_VIEW),
+                extra("Create loans", Permission.LOAN_CREATE),
+                extra("Record payment", Permission.LOAN_RECORD_PAYMENT)));
+        addGroup("Product", Permission.PRODUCT_VIEW, Permission.PRODUCT_CREATE,
+                Permission.PRODUCT_UPDATE, Permission.PRODUCT_REMOVE);
+        add(Ui.div("permission-extras", extra("Manage product catalogs", Permission.PRODUCT_MANAGE_CATALOGS)));
         addGroup("User", Permission.USER_VIEW, Permission.USER_CREATE,
                 Permission.USER_UPDATE, Permission.USER_REMOVE);
         addGroup("Role", Permission.ROLE_VIEW, Permission.ROLE_CREATE,
@@ -53,14 +61,15 @@ class PermissionGrid extends Div {
         add(Ui.text("permission-group", group));
         for (int i = 0; i < permissions.length; i++) {
             Checkbox box = new Checkbox();
-            box.setAriaLabel(group + " " + ACTIONS.get(i).toLowerCase(java.util.Locale.ROOT));
+            box.setAriaLabel(Ui.translate("{0} {1}", Ui.translate(group),
+                    Ui.translate(ACTIONS.get(i).toLowerCase(java.util.Locale.ROOT))));
             boxes.put(permissions[i], box);
             add(Ui.div("permission-cell", box));
         }
     }
 
     private Checkbox extra(String label, Permission permission) {
-        Checkbox box = new Checkbox(label);
+        Checkbox box = new Checkbox(Ui.translate(label));
         boxes.put(permission, box);
         return box;
     }

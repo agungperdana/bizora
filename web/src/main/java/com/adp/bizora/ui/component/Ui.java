@@ -1,5 +1,7 @@
 package com.adp.bizora.ui.component;
 
+import com.adp.bizora.ui.LocaleProvider;
+import com.adp.bizora.ui.LocaleSupport;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.NativeButton;
@@ -26,11 +28,15 @@ public final class Ui {
     }
 
     public static Span text(String className, String value) {
-        Span span = new Span(value);
+        Span span = new Span(translate(value));
         if (className != null && !className.isEmpty()) {
             span.setClassName(className);
         }
         return span;
+    }
+
+    public static String translate(String key, Object... params) {
+        return LocaleProvider.translateMessage(key, LocaleSupport.current(), params);
     }
 
     /** A round badge with a person's initials, in a color that stays the same for each id. */

@@ -29,6 +29,7 @@ public enum FluentIcon {
     CHEVRON_RIGHT("chevron-right"),
     CHEVRON_DOWN("chevron-down"),
     GRID("grid"),
+    SMALL_GRID("small-grid"),
     LIST("list"),
     OPEN("open"),
     DETAILS_PANE("details-pane"),

@@ -60,7 +60,7 @@ public class HomeView extends Workspace {
         places = new ItemBrowser<>("place", "places", List.of(), Place::title,
                 place -> new ItemBrowser.Entry(() -> Ui.folder(place.emblem()), place.title(), place.caption(),
                         null, List.of(place.title())));
-        places.useOnly(Mode.GRID);
+        places.useOnly(Mode.SMALL_ICONS);
         places.setOpenHandler(place -> UI.getCurrent().navigate(place.view()));
         places.addContextAction("Open", FluentIcon.OPEN, () -> places.selected().ifPresent(places::open));
         recent = InvestmentParts.recentList(money);
@@ -91,7 +91,9 @@ public class HomeView extends Workspace {
             available.add(new Place("Investments", InvestmentParts.count(investments.size()), FluentIcon.INVESTMENTS,
                     InvestmentsView.class));
         }
-        available.add(new Place("Products", "Example catalog", FluentIcon.PRODUCTS, ProductsView.class));
+        if (user.may(Permission.PRODUCT_VIEW)) {
+            available.add(new Place("Products", "Product catalog", FluentIcon.PRODUCTS, ProductsView.class));
+        }
         available.add(new Place("Sales", "Example orders", FluentIcon.SALES, SalesView.class));
         places.setItems(available);
         recent.setItems(InvestmentParts.recent(investments, 8));
@@ -103,15 +105,15 @@ public class HomeView extends Workspace {
                             .reduce(Money.zero(currency), Money::add);
                     Money invested = InvestmentParts.total(investments, currency, true);
                     Money withdrawn = InvestmentParts.total(investments, currency, false);
-                    String suffix = " (" + currency.getCurrencyCode() + ")";
+                    String suffix = Ui.translate(" ({0})", currency.getCurrencyCode());
                     drives.add(
-                            Ui.drive(ColorIcon.WALLET.create(), "With you now" + suffix, money.format(balance),
-                                    share(balance.amount(), invested.amount()) + " of all money invested",
+                            Ui.drive(ColorIcon.WALLET.create(), Ui.translate("With you now") + suffix, money.format(balance),
+                                    Ui.translate("{0} of all money invested", share(balance.amount(), invested.amount())),
                                     ratio(balance.amount(), invested.amount())),
-                            Ui.drive(ColorIcon.DEPOSIT.create(), "Total invested" + suffix, money.format(invested),
-                                    "In " + currency.getCurrencyCode(), -1),
-                            Ui.drive(ColorIcon.WITHDRAWAL.create(), "Total withdrawn" + suffix, money.format(withdrawn),
-                                    share(withdrawn.amount(), invested.amount()) + " of all money invested",
+                            Ui.drive(ColorIcon.DEPOSIT.create(), Ui.translate("Total invested") + suffix, money.format(invested),
+                                    Ui.translate("In {0}", currency.getCurrencyCode()), -1),
+                            Ui.drive(ColorIcon.WITHDRAWAL.create(), Ui.translate("Total withdrawn") + suffix, money.format(withdrawn),
+                                    Ui.translate("{0} of all money invested", share(withdrawn.amount(), invested.amount())),
                                     ratio(withdrawn.amount(), invested.amount())));
                 });
         content().removeAll();

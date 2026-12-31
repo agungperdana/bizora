@@ -12,7 +12,8 @@ executes them, so update them together with the behaviour.
 | Investment details | [investment-details](investment-details.feature) | `INVESTMENT_VIEW_ALL` |
 | Investments > Investor | [investor](investor.feature) | `INVESTOR` role |
 | Investments > Requests | [requests](requests.feature) | `INVESTMENT_REQUEST_MANAGE` |
-| Products | [products](products.feature) | Signed-in users |
+| Loans | [loans](loans.feature) | `LOAN_VIEW` |
+| Products | [products](products.feature) | `PRODUCT_VIEW` |
 | Sales | [sales](sales.feature) | Signed-in users |
 | Administration > Users | [users](users.feature) | `USER_VIEW` |
 | Administration > Roles | [roles](roles.feature) | `ROLE_VIEW` |

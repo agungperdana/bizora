@@ -107,7 +107,7 @@ public final class InvestmentParts {
                             .filter(investment -> investment.investAmount().currency().equals(currency)).toList();
                     Money balance = sameCurrency.stream().map(Investment::investAmount)
                             .reduce(Money.zero(currency), Money::add);
-                    details.add(Ui.properties("Money · " + currency.getCurrencyCode(),
+                    details.add(Ui.properties(Ui.translate("Money · {0}", currency.getCurrencyCode()),
                             Ui.property("With you now", money.format(balance)),
                             Ui.property("Invested", money.format(total(sameCurrency, currency, true))),
                             Ui.property("Withdrawn", money.format(total(sameCurrency, currency, false)))));
@@ -128,7 +128,7 @@ public final class InvestmentParts {
     }
 
     public static String count(int count) {
-        return count + (count == 1 ? " investment" : " investments");
+        return Ui.translate("{0} {1}", count, Ui.translate(count == 1 ? "investment" : "investments"));
     }
 
     public static Div avatar(Investment investment) {
@@ -148,7 +148,7 @@ public final class InvestmentParts {
 
     private static String name(Activity activity, MoneyFormat money) {
         if (activity.profit() != null) {
-            return "Profit share of " + money.format(activity.profit().businessProfit());
+            return Ui.translate("Profit share of {0}", money.format(activity.profit().businessProfit()));
         }
         return switch (activity.movement().type()) {
             case OPENING -> "Initial investment";

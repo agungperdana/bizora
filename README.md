@@ -1,17 +1,18 @@
 # Bizora
 
 Bizora is a simple workspace for small businesses to manage their
-**investments**, **products**, and **sales** in one place. It borrows the
-familiar layout of a file explorer (folders, an address bar, large icons or a
+**investments**, company **loans**, **products**, and **sales** in one place. It borrows the
+familiar layout of a file explorer (folders, an address bar, small or large icons or a
 details list) and adds its own touches: a user menu with settings, a floating
 bar of commands for the selected item, and pages on a clean sheet. The accent
 color is the plum from the Bizora logo, and plain-language guidance means anyone
 can use it without training.
 
-> **Current status:** Investments are stored in PostgreSQL. Products and Sales
-> show example records. Users sign in with a user name and password, and roles
-> control what they can do.
+> **Current status:** Investments, company loans, and products are stored in PostgreSQL.
+> Sales shows example records. Users sign in with a user name and password,
+> and roles control what they can do.
 > Investment movements are records only and do not transfer funds.
+> Loan payments are records only and do not transfer funds.
 
 ## Using Bizora
 
@@ -20,22 +21,25 @@ can use it without training.
   is locked after 5 wrong passwords. Menus and actions you have no permission
   for are hidden; permission changes apply at your next sign-in.
 - **User menu** (top left): the signed-in user's icon and name. Open it to
-  choose the default view (**Large icons** or **Details**), show or hide the
+  choose the default view (**Small icons**, **Large icons**, or **Details**), show or hide the
   details pane, see **Keyboard shortcuts**, open **About Bizora** (database
   and money format in use), or **Sign out**.
 - **Sign out**: at the bottom of the navigation pane, or in the user menu.
   Signing out also resets the settings chosen in the user menu.
 - **Home**: **New investment**, **Withdraw**, and **Add money** are in the page
   header, ready for everyday tasks.
-- **Navigation pane** (left): switch between Home, Investments, Products, and
-  Sales.
+- **Navigation pane** (left): switch between Home, Investments, Products,
+  Sales, and Loans.
 - **Address bar** (top): **Back**, **Forward**, **Up** (Alt+Up), and
   **Refresh**, the current location (for example *Home › Investments ›
   Sari*), and a search box that filters the current page.
 - **Page header**: the page title with a count, such as *4 investments · 1
   selected*. On the right are the page's buttons (such as **New investment**),
-  the switch between **Large icons** and **Details**, and the button that
+  the switch between **Small icons**, **Large icons**, and **Details**, and the button that
   shows or hides the details pane.
+- **Small icons** is the default for folder pages unless you have chosen another
+  view in the current session. Quick access and request groups also use compact
+  icons; history tables keep their details layout.
 - **Items**: click an item to select it; double-click it, or press **Enter**,
   to open it. Right-click it for its commands, and press **Esc** to clear the
   selection.
@@ -47,6 +51,13 @@ can use it without training.
 
 Bizora remembers your view and whether the details pane is open while you use
 it.
+
+## Languages
+
+Bizora supports English (United States) and Indonesian. The language selector
+is available on the sign-in page and in the signed-in user's menu. The choice
+is remembered for the current session. New sessions use Indonesian when the
+browser prefers it; otherwise they use English (United States).
 
 The shared domain's `ExchangeRate` requires the time the rate was observed. A
 conversion returns a `Money` value; retain the rate separately when an audit
@@ -74,8 +85,33 @@ The behaviour of every menu and flow is described as [BDD scenarios](docs/bdd/RE
   details, current balance, totals, and full movement history.
   Totals are kept per currency; amounts in different currencies are never
   added together.
-- **Products**: your catalog with category, code, stock, price, and a "Low
-  stock" badge, plus totals. *(Example data.)*
+- **Loans**: record debts the company owes, with lender, principal, currency,
+  borrowed date, and fixed interest per day, week, month, or year. Choose explicit
+  installment due dates or a single payment due date. Installment interest is the
+  fixed amount times the installment count; single-payment interest counts periods
+  to the due date, rounding partial periods up. The final installment reconciles
+  rounding. Record actual payments against the earliest unpaid installments and
+  view schedules, payment history, overdue status, and balances per currency.
+  Loan amounts retain exact precision, including fractional repayment remainders.
+  The summary above the loan list shows total principal, total loan (principal plus
+  planned interest), and outstanding debt per currency. These totals cover all
+  saved loans, remain visible when selecting or filtering items, and update after payments.
+  `LOAN_VIEW`, `LOAN_CREATE`, and `LOAN_RECORD_PAYMENT` control access and actions;
+  administrators have them automatically, and custom roles can grant them.
+- **Products**: a persisted catalog of raw materials, finished goods,
+  subassemblies, and services, adapted from [Belian](https://github.com/agungperdana/belian).
+  Create units under **Catalogs** before adding products. Open a product to edit
+  its name, lifecycle and comment, and manage identifiers, dated components and
+  substitutes, classifications, features, prices, costs, and supplier references.
+  Catalogs also manage category hierarchies, feature definitions, and direct unit
+  conversions. Price editors include currency, sale type, scope restrictions,
+  quantity bounds, and order-value bounds. Dates may be left blank for open periods.
+  Type and unit are fixed after product creation. No stock balances, sales
+  integration, automatic price selection, or party/geography catalogs are implied.
+  `PRODUCT_VIEW`, `PRODUCT_CREATE`, `PRODUCT_UPDATE`, `PRODUCT_REMOVE`, and
+  `PRODUCT_MANAGE_CATALOGS` control access; administrators have them automatically.
+  View-only users can inspect all relationships and catalog conversions without
+  mutation controls.
 - **Sales**: recent orders with items, channel, date, and amount, plus total
   sales and average order. *(Example data.)*
 - **Investor** (under **Investments**): users with the `INVESTOR` role, and only
@@ -97,6 +133,66 @@ The behaviour of every menu and flow is described as [BDD scenarios](docs/bdd/RE
   right. The menu counts the requests still waiting for an answer.
 - **Responsive layout**: on tablets and phones the details pane moves below
   the items and the navigation pane becomes a bottom bar.
+
+## Product domain
+
+The source model is Belian's `src/main/java/com/kratonsolution/belian/products/dm`.
+Its JPA mappings, version fields, Lombok setters, formatting, and UI reference
+contracts are not copied into the domain. UUID identities and symbolic external
+references follow Bizora's existing conventions.
+
+| Belian concept | Bizora DDD representation |
+| --- | --- |
+| Product name, type, lifecycle dates, comment | `Product`, `ProductName`, `ProductType`, `ProductLifecycle` |
+| Multiple identification codes | Immutable `Set<ProductIdentification>` with validated `ProductCode` values |
+| Component / substitute, quantity, dates, note | Owned `ProductComponent` entries referencing `ProductId` |
+| Category hierarchy and classifications | Independent `ProductCategory` entities with parent IDs; owned dated classifications |
+| Feature definitions and applicability | Independent `ProductFeature` entities; owned dated applicability with feature categories |
+| Prices, sales types, geography, category, organization, customer, feature, quantity and order-value breaks | `PriceComponent`, `PriceScope`, `SaleType`, `QuantityBreak`, `OrderValue`, and shared `Money` |
+| Estimated costs, cost types, geography, feature, party | `ProductCost`, `ProductCostType`, `CostScope`, and shared `Money` |
+| Suppliers, dates, notes | Owned `ProductSupplier` entries referencing `PartyId` |
+| Units, dimensions, conversion factors | `UnitOfMeasure` aggregate, `UnitOfMeasureId`, `UOMType`, and `UOMFactor` |
+
+All Product collections and conversion factors are exposed as immutable set
+snapshots. Entries are added, replaced, or removed through aggregate operations;
+owned relationship IDs are distinct from the referenced product/catalog/party IDs.
+Only finished goods and subassemblies can have components. Quantities are positive
+amounts of the component's unit required per one unit of the parent product.
+Direct self-references and overlapping periods for the same component product and
+relationship type are rejected; non-overlapping periods and distinct relationship
+types may coexist.
+
+Effective relationship dates and quantity/order-value bounds are inclusive, with
+null effective-date boundaries representing open periods. Lifecycle introduction
+is inclusive, while discontinuation and support discontinuation take effect on
+their dates. Only one primary category can be effective at a time. Repeated
+category, feature, or supplier references must have non-overlapping periods.
+
+Price and cost scopes match typed references; absent restrictions are explicit
+wildcards. Currency, sale type, effective date, quantity, and order-value conditions
+are checked without inventing a price-selection policy. `pricesOn` returns
+effective price entries with newest starts first. Unit conversions use direct
+positive multiplication factors between units of the same dimension; no implicit
+conversion chains or affine temperature conversions are performed.
+
+Belian's enum spelling is normalized (for example `FINISH_GOODS` becomes
+`FINISHED_GOODS`, and `SUBASSEMBLY` replaces the earlier `SEMI_FINISHED_GOODS`);
+`COUNT` supports units such as pieces. A Product now references a unit catalog ID
+instead of a free-text unit, and its former single code is replaced by typed
+identifications. The transactional application layer validates local catalog and
+component references, prevents category cycles and component cycles whose effective
+periods intersect, and blocks deletion of referenced records. A database-backed
+management lock serializes relationship/catalog writes so concurrent changes cannot
+bypass graph validation or overwrite relationship additions. Amounts, quantities,
+thresholds, and conversion factors retain up to 12 decimal places without database
+rounding. Identifiers are unique by type and code within a product, not globally.
+Names need not be globally unique.
+
+Flyway migration `V14__create_product_tables.sql` creates relational product,
+relationship, and catalog tables. JPA records and versions stay outside the domain;
+aggregates are reconstructed through their validated operations. Party and
+geography identifiers remain symbolic external references and are not authenticated
+or checked against an external catalog.
 
 ## Technology
 
@@ -129,12 +225,28 @@ Bizora\
 │       │   ├── application\                 Transactional use cases
 │       │   └── infrastructure\persistence\  JPA implementation of the repository
 │       └── resources\db\migration\           Flyway scripts for investment tables
+├── loan\                     Company loans (DDD)
+│   └── src\main\
+│       ├── java\com\adp\bizora\loan\
+│       │   ├── domain\                      Loan aggregate, installments, payments, repository interface
+│       │   ├── application\                 Transactional creation and payment use cases
+│       │   └── infrastructure\persistence\  JPA records and repository
+│       └── resources\db\migration\           Flyway scripts for loan tables
+├── products\                 Product management (DDD)
+│   └── src\main\
+│       ├── java\com\adp\bizora\products\
+│       │   ├── domain\                      Product, relationships, catalogs, repository ports
+│       │   ├── application\                 Transactional product and catalog commands
+│       │   └── infrastructure\persistence\  Relational JPA records and repositories
+│       └── resources\db\migration\           Flyway scripts for product and catalog tables
 ├── web\                      Vaadin UI and Spring Boot application entry point
 │   └── src\main\
 │       ├── java\com\adp\bizora\
 │       │   ├── BizoraApplication.java   Application starter
-│       │   └── ui\                      Layout, Home, Products, Sales
+│       │   └── ui\                      Layout, Home, Products, Sales, Loans
 │       │       ├── investment\          Investments pages and dialogs
+│       │       ├── loan\                Company loans page and dialogs
+│       │       ├── products\            Product and catalog editors
 │       │       ├── security\            Users and Roles pages and dialogs
 │       │       └── component\           Shared UI helpers (icons, money format)
 │       └── resources\

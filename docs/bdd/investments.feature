@@ -5,7 +5,7 @@ Feature: All investments
 
   Scenario: Browse and search
     When the All investments page is opened
-    Then investments are shown in large icons or details view
+    Then investments are shown in small icons, large icons or details view
     And the list can be searched
     And with nothing selected the details pane shows the portfolio
 

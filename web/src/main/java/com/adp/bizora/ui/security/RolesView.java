@@ -42,7 +42,8 @@ public class RolesView extends Workspace {
                 List.of(Column.text("Role"), Column.text("Permissions")),
                 role -> role.roleId().value(),
                 role -> new ItemBrowser.Entry(() -> FluentIcon.SETTINGS.create(), role.name().value(),
-                        role.permissions().size() + " permissions", role.isBuiltIn() ? "Built-in" : null,
+                        Ui.translate("{0} permissions", role.permissions().size()),
+                        role.isBuiltIn() ? "Built-in" : null,
                         List.of(role.name().value(), permissionList(role))));
         browser.setOpenHandler(this::editPermissions);
         Button create = addAction("New role", FluentIcon.SETTINGS, "honey", () -> dialogs.newRole(this::refresh));
@@ -70,7 +71,7 @@ public class RolesView extends Workspace {
             return;
         }
         if (role.isBuiltIn()) {
-            Notifications.info("The " + role.name().value() + " role always has every permission.");
+            Notifications.info(Ui.translate("The {0} role always has every permission.", role.name().value()));
             return;
         }
         dialogs.permissions(role, this::refresh);

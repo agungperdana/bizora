@@ -42,10 +42,29 @@ class MoneyFormatTest {
     }
 
     @Test
+    void exactAmountsPreserveInstallmentRemaindersWithoutChangingNormalFormatting() {
+        Money value = new Money(new BigDecimal("33.334"), Currency.getInstance("IDR"));
+        assertThat(rupiah.formatExact(value)).isEqualTo("Rp 33,334");
+        assertThat(rupiah.parseExact("Rp 33,334", IDR).getNumber().numberValueExact(BigDecimal.class))
+                .isEqualByComparingTo(value.amount());
+        assertThat(rupiah.format(value)).isEqualTo("Rp 33");
+        assertThatThrownBy(() -> rupiah.parseExact("0,1234567890123", IDR))
+                .hasMessage("Please use at most 12 decimal places.");
+    }
+
+    @Test
     void explainsWhatIsWrongWithInvalidAmounts() {
         assertThatThrownBy(() -> rupiah.parse("", IDR)).hasMessage("Please enter an amount.");
         assertThatThrownBy(() -> rupiah.parse("12,5", IDR)).hasMessage("Please enter a whole amount, without decimals.");
         assertThatThrownBy(() -> rupiah.parse("ten", IDR)).hasMessage("Please enter numbers only.");
         assertThatThrownBy(() -> rupiah.parse("1,234", USD)).hasMessage("Please use at most 2 decimal places.");
+    }
+
+    @Test
+    void exactProductQuantitiesRoundTripWithConfiguredSeparators() {
+        BigDecimal quantity = new BigDecimal("1234.123456789012");
+        assertThat(rupiah.numberExact(quantity)).isEqualTo("1.234,123456789012");
+        assertThat(rupiah.parseExact(rupiah.numberExact(quantity), IDR).getNumber().numberValueExact(BigDecimal.class))
+                .isEqualByComparingTo(quantity);
     }
 }

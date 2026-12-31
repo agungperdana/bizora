@@ -18,6 +18,7 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Image;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 
 /**
  * The current user's icon and name, with a menu of settings: the default view, the details pane,
@@ -37,8 +38,8 @@ class UserMenu extends Button {
         this.company = company;
         this.user = user;
         addClassName("user-button");
-        setAriaLabel(user.name() + ", settings");
-        setTooltipText("Settings");
+        setAriaLabel(user.name() + ", " + Ui.translate("Settings"));
+        setTooltipText(Ui.translate("Settings"));
         Div chevron = Ui.div("user-chevron", FluentIcon.CHEVRON_DOWN.create());
         getElement().appendChild(avatar().getElement(), Ui.text("user-name", user.name()).getElement(),
                 chevron.getElement());
@@ -59,7 +60,7 @@ class UserMenu extends Button {
 
         MenuItem view = menu.addItem(item(FluentIcon.SETTINGS, "Default view", false));
         for (Mode mode : Mode.values()) {
-            view.getSubMenu().addItem(item(mode == Mode.GRID ? FluentIcon.GRID : FluentIcon.LIST, mode.label(),
+            view.getSubMenu().addItem(item(mode.icon(), mode.label(),
                     ItemBrowser.preferredMode() == mode), event -> {
                 ItemBrowser.setPreferredMode(mode);
                 applied();
@@ -72,6 +73,12 @@ class UserMenu extends Button {
         menu.addSeparator();
         menu.addItem(item(FluentIcon.KEYBOARD, "Keyboard shortcuts", false), event -> shortcuts());
         menu.addItem(item(FluentIcon.INFO, "About Bizora", false), event -> about());
+        menu.addSeparator();
+        MenuItem language = menu.addItem(item(FluentIcon.SETTINGS, "Language", false));
+        language.getSubMenu().addItem(item(FluentIcon.INFO, LocaleSupport.label(LocaleSupport.ENGLISH),
+                LocaleSupport.current().equals(LocaleSupport.ENGLISH)), event -> LocaleSupport.select(LocaleSupport.ENGLISH));
+        language.getSubMenu().addItem(item(FluentIcon.INFO, LocaleSupport.label(LocaleSupport.INDONESIAN),
+                LocaleSupport.current().equals(LocaleSupport.INDONESIAN)), event -> LocaleSupport.select(LocaleSupport.INDONESIAN));
         menu.addSeparator();
         menu.addItem(item(FluentIcon.SIGN_OUT, "Sign out", false), event -> user.signOut());
     }
@@ -136,9 +143,9 @@ class UserMenu extends Button {
     private static void open(String title, Component content) {
         Dialog dialog = new Dialog();
         dialog.addClassName("app-dialog");
-        dialog.setHeaderTitle(title);
+        dialog.setHeaderTitle(Ui.translate(title));
         dialog.add(content);
-        Button close = new Button("Close", event -> dialog.close());
+        Button close = new Button(Ui.translate("Close"), event -> dialog.close());
         close.addClassName("accent-button");
         dialog.getFooter().add(close);
         dialog.addClassName("single-action");

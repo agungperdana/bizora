@@ -1,0 +1,6 @@
+{
+  "productionMode" : true,
+  "eagerServerLoad" : false,
+  "react.enable" : true,
+  "applicationIdentifier" : "app-4b5e57f6eb2f42b9039b3d1e13929295f231749c510cbe341cd68036d9af97e2"
+}

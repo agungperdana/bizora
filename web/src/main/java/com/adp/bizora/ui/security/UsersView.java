@@ -106,9 +106,9 @@ public class UsersView extends Workspace {
 
     private static String status(User user) {
         return switch (user.status()) {
-            case ACTIVE -> "Active";
-            case LOCKED -> "Locked";
-            case DISABLED -> "Disabled";
+            case ACTIVE -> com.adp.bizora.ui.component.Ui.translate("Active");
+            case LOCKED -> com.adp.bizora.ui.component.Ui.translate("Locked");
+            case DISABLED -> com.adp.bizora.ui.component.Ui.translate("Disabled");
         };
     }
 }

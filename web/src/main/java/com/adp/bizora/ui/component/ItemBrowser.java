@@ -23,7 +23,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Shows items the way Windows File Explorer does: as large icons or as a details list with columns.
+ * Shows items the way Windows File Explorer does: as small or large icons, or a details list with columns.
  * Click an item to select it; double-click it, or press Enter, to open it. Right-click it for its commands.
  *
  * @param <T> the type of item shown
@@ -31,6 +31,7 @@ import java.util.function.Supplier;
 public class ItemBrowser<T> extends Div {
 
     public enum Mode {
+        SMALL_ICONS("Small icons", FluentIcon.SMALL_GRID),
         GRID("Large icons", FluentIcon.GRID),
         LIST("Details", FluentIcon.LIST);
 
@@ -44,6 +45,10 @@ public class ItemBrowser<T> extends Div {
 
         public String label() {
             return label;
+        }
+
+        public FluentIcon icon() {
+            return icon;
         }
     }
 
@@ -123,7 +128,7 @@ public class ItemBrowser<T> extends Div {
         this.describe = describe;
         addClassName("browser");
         items.getElement().setAttribute("role", "listbox");
-        items.getElement().setAttribute("aria-label", capitalize(plural));
+        items.getElement().setAttribute("aria-label", Ui.translate(capitalize(plural)));
         items.getElement().addEventListener("click", event -> select(null))
                 .setFilter("event.target === element");
         items.getElement().addEventListener("contextmenu", event -> select(null))
@@ -138,7 +143,7 @@ public class ItemBrowser<T> extends Div {
     public static Mode preferredMode() {
         Object saved = VaadinSession.getCurrent() == null ? null
                 : VaadinSession.getCurrent().getAttribute(MODE_ATTRIBUTE);
-        return saved instanceof Mode mode ? mode : Mode.GRID;
+        return saved instanceof Mode mode ? mode : Mode.SMALL_ICONS;
     }
 
     /** Remembers the view the user prefers for this session. Lists created afterwards use it. */
@@ -171,7 +176,7 @@ public class ItemBrowser<T> extends Div {
     }
 
     /**
-     * Shows the large icons under a heading for each group, in the order given. Groups without items are
+     * Shows icons under a heading for each group, in the order given. Groups without items are
      * left out, and so are items whose group isn't listed.
      */
     public void groupBy(List<String> groups, Function<T, String> groupOf) {
@@ -252,19 +257,19 @@ public class ItemBrowser<T> extends Div {
         }
     }
 
-    /** A two-button switch between large icons and the details list, for the page header. */
+    /** A switch between small icons, large icons, and the details list, for the page header. */
     public Component createViewSwitch() {
         Div group = Ui.div("segmented");
         for (Mode target : Mode.values()) {
             Button button = new Button(target.icon.create(), event -> setMode(target));
             button.addClassName("segment");
-            button.setAriaLabel(target.label);
-            button.setTooltipText(target.label);
+            button.setAriaLabel(Ui.translate(target.label));
+            button.setTooltipText(Ui.translate(target.label));
             modeButtons.put(target, button);
             group.add(button);
         }
         group.getElement().setAttribute("role", "group");
-        group.getElement().setAttribute("aria-label", "View");
+        group.getElement().setAttribute("aria-label", Ui.translate("View options"));
         updateModeButtons();
         return group;
     }
@@ -272,8 +277,8 @@ public class ItemBrowser<T> extends Div {
     /** A search box, for the address bar, that filters the items as you type. */
     public TextField createSearchField(String placeholder) {
         TextField search = new TextField();
-        search.setPlaceholder(placeholder);
-        search.setAriaLabel(placeholder);
+        search.setPlaceholder(Ui.translate(placeholder));
+        search.setAriaLabel(Ui.translate(placeholder));
         search.setSuffixComponent(FluentIcon.SEARCH.create());
         search.setClearButtonVisible(true);
         search.setValueChangeMode(ValueChangeMode.EAGER);
@@ -291,7 +296,7 @@ public class ItemBrowser<T> extends Div {
         nodes.clear();
         items.removeAll();
         visible = all.stream().filter(item -> describe.apply(item).matches(filter)).toList();
-        items.setClassName(mode == Mode.GRID ? "icon-grid" : "item-list");
+        items.setClassName(mode == Mode.LIST ? "item-list" : iconGridClass());
         updateModeButtons();
         updateStatus();
         if (all.isEmpty()) {
@@ -299,11 +304,11 @@ public class ItemBrowser<T> extends Div {
             return;
         }
         if (visible.isEmpty()) {
-            items.add(Ui.emptyFolder("No " + plural + " match \"" + filter + "\".",
+            items.add(Ui.emptyFolder(Ui.translate("No {0} match \"{1}\".", Ui.translate(plural), filter),
                     "Check the spelling, or search for something else.", null));
             return;
         }
-        if (mode == Mode.GRID && groupOf != null) {
+        if (mode != Mode.LIST && groupOf != null) {
             renderGroups();
             return;
         }
@@ -324,12 +329,12 @@ public class ItemBrowser<T> extends Div {
             if (members.isEmpty()) {
                 continue;
             }
-            Div grid = Ui.div("icon-grid");
+            Div grid = Ui.div(iconGridClass());
             members.forEach(item -> grid.add(node(item)));
             Div section = Ui.div("icon-group group-" + group.toLowerCase(Locale.ROOT),
-                    Ui.text("group-title", group + " (" + members.size() + ")"), grid);
+                    Ui.text("group-title", Ui.translate("{0} ({1})", Ui.translate(group), members.size())), grid);
             section.getElement().setAttribute("role", "group");
-            section.getElement().setAttribute("aria-label", group);
+            section.getElement().setAttribute("aria-label", Ui.translate(group));
             items.add(section);
         }
     }
@@ -337,7 +342,7 @@ public class ItemBrowser<T> extends Div {
     private Div node(T item) {
         Entry entry = describe.apply(item);
         Div node;
-        if (mode == Mode.GRID) {
+        if (mode != Mode.LIST) {
             node = Ui.div("tile", Ui.div("tile-icon", entry.icon().get()),
                     Ui.text("tile-title", entry.title()), Ui.text("tile-caption", entry.caption()));
             if (entry.badge() != null) {
@@ -364,10 +369,11 @@ public class ItemBrowser<T> extends Div {
         node.setClassName("selected", isSelected);
         node.getElement().setAttribute("role", "option");
         node.getElement().setAttribute("aria-selected", String.valueOf(isSelected));
-        node.getElement().setAttribute("aria-label", entry.title() + ", " + entry.caption());
+        node.getElement().setAttribute("aria-label", Ui.translate("{0}, {1}", Ui.translate(entry.title()),
+                Ui.translate(entry.caption())));
         node.getElement().setAttribute("tabindex", "0");
         if (openHandler != null) {
-            node.getElement().setAttribute("title", "Double-click to open");
+            node.getElement().setAttribute("title", Ui.translate("Double-click to open"));
         }
         node.addClickListener(event -> select(item));
         node.getElement().addEventListener("contextmenu", event -> select(item));
@@ -388,11 +394,15 @@ public class ItemBrowser<T> extends Div {
         return template.toString();
     }
 
+    private String iconGridClass() {
+        return mode == Mode.SMALL_ICONS ? "icon-grid small-icon-grid" : "icon-grid";
+    }
+
     private void updateStatus() {
         String count = filter.isEmpty() || all.isEmpty()
-                ? all.size() + " " + (all.size() == 1 ? singular : plural)
-                : visible.size() + " of " + all.size() + " " + plural;
-        status.setText(selected == null ? count : count + " · 1 selected");
+                ? Ui.translate("{0} {1}", all.size(), Ui.translate(all.size() == 1 ? singular : plural))
+                : Ui.translate("{0} of {1} {2}", visible.size(), all.size(), Ui.translate(plural));
+        status.setText(selected == null ? count : Ui.translate("{0} · 1 selected", count));
     }
 
     private void updateModeButtons() {

@@ -6,7 +6,8 @@ Feature: Home
   Scenario: Greeting and quick access
     When Home is opened
     Then a greeting matching the time of day is shown
-    And quick access offers Products and Sales
+    And quick access offers Sales
+    And quick access offers Products only with PRODUCT_VIEW
     And quick access offers Investments only with INVESTMENT_VIEW_ALL
 
   Scenario: Header actions follow permissions

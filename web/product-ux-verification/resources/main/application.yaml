@@ -1,0 +1,36 @@
+server:
+  # Only this computer can connect unless another address is set.
+  address: ${BIZORA_SERVER_ADDRESS:127.0.0.1}
+vaadin:
+  launch-browser: true
+spring:
+  application:
+    name: Bizora
+  datasource:
+    url: ${BIZORA_DB_URL:jdbc:postgresql://localhost:5432/bizora}
+    username: ${BIZORA_DB_USERNAME:bizora}
+    password: ${BIZORA_DB_PASSWORD:bizora}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+# Database tables are created and upgraded by Flyway migrations in each module
+# (for example investment/src/main/resources/db/migration).
+
+bizora:
+  # The name of the company using Bizora, shown beside the logo, on the sign-in page, in the user menu,
+  # and in the browser tab title. Leave it empty to show only "Bizora".
+  company-name: ${BIZORA_COMPANY_NAME:}
+  # The first administrator, created at startup only while there is none.
+  admin:
+    username: ${BIZORA_ADMIN_USERNAME:}
+    password: ${BIZORA_ADMIN_PASSWORD:}
+  # The currency new investments use unless another is chosen, and how it is shown.
+  currency:
+    code: IDR
+    symbol: Rp
+    locale: id-ID
+    fraction-digits: 0
+  # The country of phone numbers typed without a country code (ISO 3166 code).
+  phone-region: ID

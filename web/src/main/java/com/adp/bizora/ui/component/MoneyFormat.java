@@ -12,7 +12,6 @@ import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.Currency;
 import java.util.List;
@@ -27,7 +26,6 @@ import java.util.stream.Stream;
 @Component
 public class MoneyFormat {
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
     private static final int MAX_FRACTION_DIGITS = 12;
 
     private final CurrencyUnit defaultCurrency;
@@ -65,7 +63,8 @@ public class MoneyFormat {
     public String currencyLabel(CurrencyUnit currency) {
         String code = currency.getCurrencyCode();
         try {
-            return code + " · " + Currency.getInstance(code).getDisplayName(Locale.ENGLISH);
+            return code + " · " + Currency.getInstance(code).getDisplayName(
+                    com.adp.bizora.ui.LocaleSupport.current());
         } catch (IllegalArgumentException e) {
             return code;
         }
@@ -90,6 +89,23 @@ public class MoneyFormat {
         return format(of(amount.amount(), Monetary.getCurrency(amount.currency().getCurrencyCode())));
     }
 
+    /** Shows exact balances, including installment rounding remainders. */
+    public String formatExact(Money amount) {
+        CurrencyUnit currency = Monetary.getCurrency(amount.currency().getCurrencyCode());
+        DecimalFormat format = new DecimalFormat("#,##0", symbols);
+        format.setMinimumFractionDigits(fractionDigits(currency));
+        format.setMaximumFractionDigits(MAX_FRACTION_DIGITS);
+        format.setRoundingMode(RoundingMode.UNNECESSARY);
+        return symbol(currency) + " " + format.format(amount.amount());
+    }
+
+    /** Exact decimal quantities using the same separators as money input. */
+    public String numberExact(BigDecimal amount) {
+        DecimalFormat format = new DecimalFormat("#,##0.############", symbols);
+        format.setRoundingMode(RoundingMode.UNNECESSARY);
+        return format.format(amount);
+    }
+
     /** With a plus or minus sign, for example {@code + Rp 10.000.000}. */
     public String signed(MonetaryAmount amount, boolean incoming) {
         return (incoming ? "+ " : "\u2212 ") + format(amount);
@@ -111,7 +127,8 @@ public class MoneyFormat {
     }
 
     public String date(LocalDate date) {
-        return DATE.format(date);
+        return date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy",
+                com.adp.bizora.ui.LocaleSupport.current()));
     }
 
     /**
@@ -120,12 +137,20 @@ public class MoneyFormat {
      * @throws IllegalArgumentException with a user-friendly message if the text isn't a valid amount
      */
     public MonetaryAmount parse(String text, CurrencyUnit currency) {
+        return parse(text, currency, fractionDigits(currency));
+    }
+
+    /** Reads exact recorded amounts without rounding to the display currency's default precision. */
+    public MonetaryAmount parseExact(String text, CurrencyUnit currency) {
+        return parse(text, currency, MAX_FRACTION_DIGITS);
+    }
+
+    private MonetaryAmount parse(String text, CurrencyUnit currency, int digits) {
         String value = text == null ? "" : text.strip();
         String prefix = symbol(currency);
         if (value.regionMatches(true, 0, prefix, 0, prefix.length())) {
             value = value.substring(prefix.length());
         }
-        int digits = fractionDigits(currency);
         StringBuilder normalized = new StringBuilder();
         for (char c : value.toCharArray()) {
             if (Character.isDigit(c)) {
@@ -133,22 +158,24 @@ public class MoneyFormat {
             } else if (c == symbols.getDecimalSeparator() && digits > 0) {
                 normalized.append('.');
             } else if (c == symbols.getDecimalSeparator()) {
-                throw new IllegalArgumentException("Please enter a whole amount, without decimals.");
+                throw new IllegalArgumentException(com.adp.bizora.ui.component.Ui.translate(
+                        "Please enter a whole amount, without decimals."));
             } else if (c != symbols.getGroupingSeparator() && !Character.isWhitespace(c) && c != '\u00a0') {
-                throw new IllegalArgumentException("Please enter numbers only.");
+                throw new IllegalArgumentException(com.adp.bizora.ui.component.Ui.translate("Please enter numbers only."));
             }
         }
         if (normalized.isEmpty()) {
-            throw new IllegalArgumentException("Please enter an amount.");
+            throw new IllegalArgumentException(com.adp.bizora.ui.component.Ui.translate("Please enter an amount."));
         }
         BigDecimal amount;
         try {
             amount = new BigDecimal(normalized.toString());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Please enter a valid amount.");
+            throw new IllegalArgumentException(com.adp.bizora.ui.component.Ui.translate("Please enter a valid amount."));
         }
         if (amount.stripTrailingZeros().scale() > digits) {
-            throw new IllegalArgumentException("Please use at most " + digits + " decimal places.");
+            throw new IllegalArgumentException(com.adp.bizora.ui.component.Ui.translate(
+                    "Please use at most {0} decimal places.", digits));
         }
         return of(amount, currency);
     }

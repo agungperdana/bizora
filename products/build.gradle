@@ -1,0 +1,19 @@
+plugins {
+    id 'bizora.java-conventions'
+    id 'java-library'
+}
+
+description = 'Bizora product management: domain, application, and persistence'
+
+dependencies {
+    api project(':shared')
+    api platform(libs.spring.boot.dependencies)
+    implementation libs.jakarta.persistence.api
+    implementation libs.jakarta.annotation.api
+    implementation libs.spring.context
+    implementation libs.spring.tx
+    runtimeOnly libs.hibernate.core
+    runtimeOnly libs.spring.boot.starter.flyway
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly libs.junit.platform.launcher
+}

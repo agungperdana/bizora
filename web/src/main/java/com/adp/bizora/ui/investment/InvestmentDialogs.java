@@ -61,7 +61,7 @@ public class InvestmentDialogs {
             case CLOSE -> "Request closing";
         };
         Dialog dialog = dialog(title);
-        TextField amount = new TextField("Amount");
+        TextField amount = new TextField(Ui.translate("Amount"));
         Span error = errorMessage();
         boolean closing = type == InvestmentRequest.Type.CLOSE;
         Span warning = Ui.text("dialog-error", "");
@@ -77,7 +77,7 @@ public class InvestmentDialogs {
                         : "Staff will review your request before anything changes."),
                 Ui.div("form-stack", closing ? new com.vaadin.flow.component.Component[]{error}
                         : new com.vaadin.flow.component.Component[]{amount, warning, error}));
-        Button send = new Button("Send request", event -> {
+        Button send = new Button(Ui.translate("Send request"), event -> {
             try {
                 Money value = closing ? null : parse(amount.getValue(), investment.investAmount().currency());
                 if (type == InvestmentRequest.Type.WITHDRAW && !warned[0]
@@ -90,7 +90,7 @@ public class InvestmentDialogs {
                 }
                 requests.submit(investment.investmentId().value(), type, value);
             } catch (IllegalArgumentException | IllegalStateException e) {
-                error.setText(e.getMessage());
+                error.setText(Ui.translate(e.getMessage()));
                 return;
             }
             dialog.close();
@@ -107,7 +107,7 @@ public class InvestmentDialogs {
     }
 
     void rejectRequest(UUID id, Runnable onSaved) {
-        TextField reason = new TextField("Reason (optional)");
+        TextField reason = new TextField(Ui.translate("Reason (optional)"));
         reason.setMaxLength(500);
         Dialog dialog = confirmDialog("Reject request", "The investor sees that the request was rejected.",
                 "Request rejected.", () -> requests.reject(id, reason.getValue()), onSaved);
@@ -125,33 +125,33 @@ public class InvestmentDialogs {
 
     Dialog newInvestmentDialog(Runnable onSaved, Set<UserAccountName> accounts) {
         Dialog dialog = dialog("New investment");
-        TextField investorId = new TextField("Investor ID");
+        TextField investorId = new TextField(Ui.translate("Investor ID"));
         investorId.setMaxLength(50);
-        Button manageAccounts = new Button(accountsLabel(accounts));
+        Button manageAccounts = new Button(Ui.translate("User accounts ({0})", accounts.size()));
         manageAccounts.addClickListener(event -> pendingAccountsDialog(accounts,
-                () -> manageAccounts.setText(accountsLabel(accounts))).open());
-        TextField name = new TextField("Investor name");
-        TextField email = new TextField("Email");
-        TextField phone = new TextField("Phone");
-        TextField amount = new TextField("Initial investment");
-        TextField profit = new TextField("Profit sharing (%)");
+                () -> manageAccounts.setText(Ui.translate("User accounts ({0})", accounts.size()))).open());
+        TextField name = new TextField(Ui.translate("Investor name"));
+        TextField email = new TextField(Ui.translate("Email"));
+        TextField phone = new TextField(Ui.translate("Phone"));
+        TextField amount = new TextField(Ui.translate("Initial investment"));
+        TextField profit = new TextField(Ui.translate("Profit sharing (%)"));
         profit.setValue("50");
         Stream.of(investorId, name, email, phone, amount, profit)
                 .forEach(field -> field.setRequiredIndicatorVisible(true));
-        ComboBox<Currency> currency = new ComboBox<>("Currency");
+        ComboBox<Currency> currency = new ComboBox<>(Ui.translate("Currency"));
         currency.setItems(Currency.getAvailableCurrencies().stream()
                 .filter(item -> item.getDefaultFractionDigits() >= 0)
                 .sorted(Comparator.comparing(Currency::getCurrencyCode)).toList());
         currency.setItemLabelGenerator(Currency::getCurrencyCode);
         currency.setValue(Currency.getInstance(money.defaultCurrency().getCurrencyCode()));
-        DatePicker start = new DatePicker("Start date");
+        DatePicker start = new DatePicker(Ui.translate("Start date"));
         start.setValue(LocalDate.now());
         currency.setRequiredIndicatorVisible(true);
         start.setRequiredIndicatorVisible(true);
         Span error = errorMessage();
         dialog.add(Ui.div("form-stack", investorId, name, email, phone, Ui.div("form-row", amount, currency),
                 profit, start, manageAccounts, error));
-        Button save = new Button("Save investment", event -> {
+        Button save = new Button(Ui.translate("Save investment"), event -> {
             try {
                 if (currency.getValue() == null) {
                     throw new IllegalArgumentException("Please choose a currency.");
@@ -169,7 +169,7 @@ public class InvestmentDialogs {
                         parse(amount.getValue(), currency.getValue()), start.getValue(), percentage,
                         names(accounts));
             } catch (IllegalArgumentException | IllegalStateException e) {
-                error.setText(e.getMessage());
+                error.setText(Ui.translate(e.getMessage()));
                 return;
             }
             dialog.close();
@@ -193,19 +193,19 @@ public class InvestmentDialogs {
 
     Dialog moneyDialog(boolean withdrawal, UUID selectedId, Runnable onSaved, List<Investment> investments) {
         Dialog dialog = dialog(withdrawal ? "Withdraw money" : "Add money");
-        ComboBox<Investment> investment = new ComboBox<>("Investment");
+        ComboBox<Investment> investment = new ComboBox<>(Ui.translate("Investment"));
         investment.setItems(investments);
         investment.setItemLabelGenerator(item -> item.investorName().value() + " · "
                 + item.investAmount().currency().getCurrencyCode());
         investments.stream().filter(item -> item.investmentId().value().equals(selectedId)).findFirst()
                 .ifPresent(investment::setValue);
-        TextField amount = new TextField("Amount");
+        TextField amount = new TextField(Ui.translate("Amount"));
         Span error = errorMessage();
         investment.addValueChangeListener(event -> amount.setHelperText(event.getValue() == null ? ""
-                : "Current balance: " + money.format(event.getValue().investAmount())));
+                : Ui.translate("Current balance: {0}", money.format(event.getValue().investAmount()))));
         dialog.add(Ui.text("dialog-intro", "This records a movement; it does not transfer funds."),
                 Ui.div("form-stack", investment, amount, error));
-        Button save = new Button(withdrawal ? "Withdraw money" : "Add money", event -> {
+        Button save = new Button(Ui.translate(withdrawal ? "Withdraw money" : "Add money"), event -> {
             try {
                 Investment selected = investment.getValue();
                 if (selected == null) {
@@ -218,7 +218,7 @@ public class InvestmentDialogs {
                     service.increase(selected.investmentId().value(), value);
                 }
             } catch (IllegalArgumentException | IllegalStateException e) {
-                error.setText(e.getMessage());
+                error.setText(Ui.translate(e.getMessage()));
                 return;
             }
             dialog.close();
@@ -240,11 +240,11 @@ public class InvestmentDialogs {
         Span error = errorMessage();
         dialog.add(Ui.text("dialog-intro", "Closing records a withdrawal of "
                 + money.format(investment.investAmount()) + ". It does not transfer funds."), error);
-        Button close = new Button("Close investment", event -> {
+        Button close = new Button(Ui.translate("Close investment"), event -> {
             try {
                 service.close(id, investment.investAmount());
             } catch (IllegalArgumentException | IllegalStateException e) {
-                error.setText(e.getMessage());
+                error.setText(Ui.translate(e.getMessage()));
                 return;
             }
             dialog.close();
@@ -270,11 +270,11 @@ public class InvestmentDialogs {
         Dialog dialog = dialog(title);
         Span error = errorMessage();
         dialog.add(Ui.text("dialog-intro", intro), error);
-        Button confirm = new Button(title, event -> {
+        Button confirm = new Button(Ui.translate(title), event -> {
             try {
                 action.run();
             } catch (IllegalArgumentException | IllegalStateException e) {
-                error.setText(e.getMessage());
+                error.setText(Ui.translate(e.getMessage()));
                 return;
             } catch (AccessDeniedException e) {
                 error.setText("You don't have permission to do this.");
@@ -296,17 +296,17 @@ public class InvestmentDialogs {
         Investment investment = service.investment(id)
                 .orElseThrow(() -> new IllegalArgumentException("Investment not found"));
         Dialog dialog = dialog("Record profit");
-        TextField amount = new TextField("Business profit");
+        TextField amount = new TextField(Ui.translate("Business profit"));
         Span error = errorMessage();
         dialog.add(Ui.text("dialog-intro", "The investor's share is "
                         + investment.profitSharing().value().toPlainString()
                         + "%. This records the profit; it does not transfer funds."),
                 Ui.div("form-stack", amount, error));
-        Button save = new Button("Record profit", event -> {
+        Button save = new Button(Ui.translate("Record profit"), event -> {
             try {
                 service.recordProfit(id, parse(amount.getValue(), investment.investAmount().currency()));
             } catch (IllegalArgumentException | IllegalStateException e) {
-                error.setText(e.getMessage());
+                error.setText(Ui.translate(e.getMessage()));
                 return;
             }
             dialog.close();
@@ -366,15 +366,15 @@ public class InvestmentDialogs {
     private Dialog accountListDialog(String intro, Supplier<List<String>> accounts, Predicate<String> removable,
                                      Consumer<String> link, Consumer<String> unlink, Runnable onChanged) {
         Dialog dialog = dialog("User accounts");
-        TextField name = new TextField("User account name");
+        TextField name = new TextField(Ui.translate("User account name"));
         name.setMaxLength(120);
         Span error = errorMessage();
         Div list = Ui.div("form-stack");
-        Button add = new Button("Add account", event -> {
+        Button add = new Button(Ui.translate("Add account"), event -> {
             try {
                 link.accept(name.getValue());
             } catch (IllegalArgumentException | IllegalStateException e) {
-                error.setText(e.getMessage());
+                error.setText(Ui.translate(e.getMessage()));
                 return;
             }
             name.clear();
@@ -384,7 +384,7 @@ public class InvestmentDialogs {
         });
         dialog.add(Ui.text("dialog-intro", intro),
                 Ui.div("form-stack", list, name, add, error));
-        Button done = new Button("Done", event -> dialog.close());
+        Button done = new Button(Ui.translate("Done"), event -> dialog.close());
         dialog.getFooter().add(done);
         renderAccounts(list, accounts, removable, unlink, error, onChanged);
         return dialog;
@@ -398,11 +398,11 @@ public class InvestmentDialogs {
                 list.add(Ui.div("form-row", Ui.text("", account)));
                 return;
             }
-            Button remove = new Button("Remove", event -> {
+            Button remove = new Button(Ui.translate("Remove"), event -> {
                 try {
                     unlink.accept(account);
                 } catch (IllegalArgumentException | IllegalStateException e) {
-                    error.setText(e.getMessage());
+                    error.setText(Ui.translate(e.getMessage()));
                     return;
                 }
                 error.setText("");
@@ -417,10 +417,6 @@ public class InvestmentDialogs {
         return accounts.stream().map(UserAccountName::value).sorted().toList();
     }
 
-    private static String accountsLabel(Set<UserAccountName> accounts) {
-        return "User accounts (" + accounts.size() + ")";
-    }
-
     private Money parse(String text, Currency currency) {
         BigDecimal value = money.parse(text, Monetary.getCurrency(currency.getCurrencyCode()))
                 .getNumber().numberValueExact(BigDecimal.class);
@@ -430,7 +426,7 @@ public class InvestmentDialogs {
     private static Dialog dialog(String title) {
         Dialog dialog = new Dialog();
         dialog.addClassName("app-dialog");
-        dialog.setHeaderTitle(title);
+        dialog.setHeaderTitle(Ui.translate(title));
         return dialog;
     }
 
@@ -442,6 +438,6 @@ public class InvestmentDialogs {
 
     private static void footer(Dialog dialog, Button save) {
         save.addClassName("accent-button");
-        dialog.getFooter().add(save, new Button("Cancel", event -> dialog.close()));
+        dialog.getFooter().add(save, new Button(Ui.translate("Cancel"), event -> dialog.close()));
     }
 }

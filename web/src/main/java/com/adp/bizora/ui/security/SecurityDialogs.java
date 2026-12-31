@@ -37,11 +37,11 @@ public class SecurityDialogs {
 
     Dialog newUserDialog(Runnable onSaved) {
         Dialog dialog = dialog("New user");
-        TextField name = new TextField("User name");
+        TextField name = new TextField(Ui.translate("User name"));
         name.setMaxLength(120);
-        PasswordField password = new PasswordField("Password");
-        password.setHelperText("At least 8 characters.");
-        PasswordField confirmation = new PasswordField("Confirm password");
+        PasswordField password = new PasswordField(Ui.translate("Password"));
+        password.setHelperText(Ui.translate("At least 8 characters."));
+        PasswordField confirmation = new PasswordField(Ui.translate("Confirm password"));
         CheckboxGroup<UUID> assigned = roleBoxes();
         save(dialog, "Save user", "User saved.", onSaved, () -> {
             confirm(password, confirmation);
@@ -69,10 +69,10 @@ public class SecurityDialogs {
 
     Dialog changePasswordDialog(User user, Runnable onSaved) {
         Dialog dialog = dialog("Change password of " + user.userName().value());
-        PasswordField current = new PasswordField("Current password");
-        PasswordField password = new PasswordField("New password");
-        password.setHelperText("At least 8 characters.");
-        PasswordField confirmation = new PasswordField("Confirm new password");
+        PasswordField current = new PasswordField(Ui.translate("Current password"));
+        PasswordField password = new PasswordField(Ui.translate("New password"));
+        password.setHelperText(Ui.translate("At least 8 characters."));
+        PasswordField confirmation = new PasswordField(Ui.translate("Confirm new password"));
         save(dialog, "Change password", "Password changed.", onSaved, () -> {
             confirm(password, confirmation);
             users.changePassword(user.userId().value(), current.getValue(), password.getValue());
@@ -86,7 +86,7 @@ public class SecurityDialogs {
 
     Dialog newRoleDialog(Runnable onSaved) {
         Dialog dialog = dialog("New role");
-        TextField name = new TextField("Role name");
+        TextField name = new TextField(Ui.translate("Role name"));
         name.setMaxLength(50);
         PermissionGrid granted = new PermissionGrid();
         save(dialog, "Save role", "Role saved.", onSaved,
@@ -115,7 +115,7 @@ public class SecurityDialogs {
     private CheckboxGroup<UUID> roleBoxes() {
         Map<UUID, String> names = roles.roles().stream().collect(Collectors.toMap(
                 role -> role.roleId().value(), role -> role.name().value(), (a, b) -> a, LinkedHashMap::new));
-        CheckboxGroup<UUID> group = new CheckboxGroup<>("Roles");
+        CheckboxGroup<UUID> group = new CheckboxGroup<>(Ui.translate("Roles"));
         group.setItems(names.keySet());
         group.setItemLabelGenerator(names::get);
         return group;
@@ -130,7 +130,7 @@ public class SecurityDialogs {
     private static Dialog dialog(String title) {
         Dialog dialog = new Dialog();
         dialog.addClassName("app-dialog");
-        dialog.setHeaderTitle(title);
+        dialog.setHeaderTitle(Ui.translate(title));
         return dialog;
     }
 
@@ -141,11 +141,11 @@ public class SecurityDialogs {
         var form = Ui.div("form-stack", fields);
         form.add(error);
         dialog.add(form);
-        Button save = new Button(label, event -> {
+        Button save = new Button(Ui.translate(label), event -> {
             try {
                 action.run();
             } catch (IllegalArgumentException | IllegalStateException e) {
-                error.setText(e.getMessage());
+                error.setText(Ui.translate(e.getMessage()));
                 return;
             }
             dialog.close();
@@ -153,6 +153,6 @@ public class SecurityDialogs {
             onSaved.run();
         });
         save.addClassName("accent-button");
-        dialog.getFooter().add(save, new Button("Cancel", event -> dialog.close()));
+        dialog.getFooter().add(save, new Button(Ui.translate("Cancel"), event -> dialog.close()));
     }
 }

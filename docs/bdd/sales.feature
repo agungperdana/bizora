@@ -5,7 +5,7 @@ Feature: Sales (example data)
 
   Scenario: Browse example sales
     Then an "Example data" notice is shown
-    And sales are listed in large icons or details view
+    And sales are listed in small icons, large icons or details view
     And they can be searched
 
   Scenario: Summary

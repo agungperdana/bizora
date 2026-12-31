@@ -9,6 +9,7 @@ import com.adp.bizora.ui.component.Ui;
 import com.adp.bizora.ui.investment.InvestmentsView;
 import com.adp.bizora.ui.investment.InvestorView;
 import com.adp.bizora.ui.investment.RequestsView;
+import com.adp.bizora.ui.loan.LoansView;
 import com.adp.bizora.investment.application.InvestmentRequestService;
 import com.adp.bizora.ui.security.RolesView;
 import com.adp.bizora.ui.security.UsersView;
@@ -62,7 +63,7 @@ public class MainLayout extends Div implements RouterLayout {
                 },
                 () -> brand.add(Ui.text("brand-name", "bizora")));
         brand.addClassName("brand");
-        brand.getElement().setAttribute("aria-label", company.displayName() + " home");
+        brand.getElement().setAttribute("aria-label", Ui.translate("{0} home", company.displayName()));
 
         List<RouterLink> investing = new ArrayList<>();
         if (user.may(Permission.INVESTMENT_VIEW_ALL)) {
@@ -94,12 +95,18 @@ public class MainLayout extends Div implements RouterLayout {
         Nav nav = new Nav(
                 new UserMenu(Objects.requireNonNullElse(dataSource.getUrl(), ""), money, company, user),
                 link("Home", ColorIcon.HOME.create(), HomeView.class, HighlightConditions.sameLocation()),
-                link("Products", Ui.folder(FluentIcon.PRODUCTS), ProductsView.class,
-                        HighlightConditions.sameLocation()),
                 link("Sales", Ui.folder(FluentIcon.SALES), SalesView.class,
                         HighlightConditions.sameLocation()));
+        if (user.may(Permission.PRODUCT_VIEW)) {
+            nav.addComponentAtIndex(2, link("Products", Ui.folder(FluentIcon.PRODUCTS), ProductsView.class,
+                    HighlightConditions.locationPrefix()));
+        }
+        if (user.may(Permission.LOAN_VIEW)) {
+            nav.add(link("Loans", Ui.folder(FluentIcon.MONEY_OUT), LoansView.class,
+                    HighlightConditions.sameLocation()));
+        }
         if (!investing.isEmpty()) {
-            // Between Home and Products.
+            // After Home.
             nav.addComponentAtIndex(2, navGroup("Investments", investing));
         }
         if (!administration.isEmpty()) {
@@ -107,7 +114,7 @@ public class MainLayout extends Div implements RouterLayout {
         }
         nav.add(signOutLink(user));
         nav.addClassName("navpane");
-        nav.getElement().setAttribute("aria-label", "Navigation");
+        nav.getElement().setAttribute("aria-label", Ui.translate("Navigation"));
 
         add(brand, nav, page);
     }
@@ -150,7 +157,8 @@ public class MainLayout extends Div implements RouterLayout {
     public void refreshRequestCount() {
         if (requestsLabel != null) {
             long pending = requests.pendingCount();
-            requestsLabel.setText(pending == 0 ? "Requests" : "Requests (" + pending + ")");
+            requestsLabel.setText(pending == 0 ? Ui.translate("Requests")
+                    : Ui.translate("Requests ({0})", pending));
         }
     }
 }

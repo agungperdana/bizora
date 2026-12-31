@@ -15,5 +15,7 @@ dependencyResolutionManagement {
 rootProject.name = 'Bizora'
 include 'web'
 include 'investment'
+include 'loan'
+include 'products'
 include 'shared'
 include 'security'

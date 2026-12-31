@@ -38,7 +38,7 @@ public class SalesView extends Workspace {
         BigDecimal total = ORDERS.stream().map(Order::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal average = total.divide(BigDecimal.valueOf(ORDERS.size()), 0, RoundingMode.HALF_UP);
         Component[] summary = {
-                Ui.detailsHeader(Ui.folder(FluentIcon.SALES), "Sales", ORDERS.size() + " orders"),
+                Ui.detailsHeader(Ui.folder(FluentIcon.SALES), "Sales", Ui.translate("{0} orders", ORDERS.size())),
                 Ui.properties("Sales",
                         Ui.property("Total sales", money.format(total)),
                         Ui.property("Average order", money.format(average))),
@@ -64,7 +64,8 @@ public class SalesView extends Workspace {
                                 Ui.property("Amount", money.format(order.amount())))})
                 .orElse(summary)));
 
-        content().add(ProductsView.sampleNote(), browser);
+        content().add(Ui.infoBar("Example data", "These records show how this page will look. "
+                + "They aren't saved and aren't connected to your investments.", null), browser);
         setSubtitle(browser.statusLabel());
     }
 }

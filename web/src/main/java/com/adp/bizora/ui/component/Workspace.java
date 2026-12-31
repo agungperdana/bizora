@@ -12,6 +12,9 @@ import com.vaadin.flow.component.html.Nav;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.RouterLink;
+import com.vaadin.flow.router.AfterNavigationEvent;
+import com.vaadin.flow.router.AfterNavigationObserver;
+import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.server.VaadinSession;
 
 import java.util.ArrayList;
@@ -25,7 +28,7 @@ import java.util.function.Supplier;
  * selection bar with commands for the selected item. The window frame places these beside the
  * navigation pane.
  */
-public class Workspace extends Div {
+public class Workspace extends Div implements AfterNavigationObserver {
 
     /** A place above this page in the address bar, such as "Investments" above an investor. */
     public record Crumb(String label, Class<? extends Component> view) {
@@ -54,7 +57,7 @@ public class Workspace extends Div {
     public Workspace(Supplier<Component> icon, String title) {
         addClassName("workspace");
         this.icon = icon;
-        heading.setText(title);
+        heading.setText(Ui.translate(title));
 
         Button back = navButton(FluentIcon.ARROW_LEFT, "Back (Alt+Left)",
                 () -> UI.getCurrent().getPage().getHistory().back());
@@ -65,7 +68,7 @@ public class Workspace extends Div {
         Shortcuts.addShortcutListener(this, this::goUp, Key.ARROW_UP, KeyModifier.ALT);
         Nav address = new Nav(crumbs);
         address.addClassName("address-bar");
-        address.getElement().setAttribute("aria-label", "Location");
+        address.getElement().setAttribute("aria-label", Ui.translate("Location"));
         Div addressRow = Ui.div("ws-address", Ui.div("address-buttons", back, forward, up, reload), address);
 
         Div header = Ui.div("ws-header", headerIcon, Ui.div("ws-heading", heading, subtitle), actions, tools);
@@ -73,16 +76,16 @@ public class Workspace extends Div {
         actions.setVisible(false);
 
         content.getElement().setAttribute("tabindex", "-1");
-        details.getElement().setAttribute("aria-label", "Details");
+        details.getElement().setAttribute("aria-label", Ui.translate("Details"));
         details.setVisible(false);
 
         Button dismiss = new Button(FluentIcon.DISMISS.create(), event -> bound.forEach(browser -> browser.select(null)));
         dismiss.addClassName("selection-dismiss");
-        dismiss.setAriaLabel("Clear selection");
-        dismiss.setTooltipText("Clear selection (Esc)");
+        dismiss.setAriaLabel(Ui.translate("Clear selection"));
+        dismiss.setTooltipText(Ui.translate("Clear selection (Esc)"));
         selectionBar = Ui.div("selection-bar", selectionLabel, selectionActions, dismiss);
         selectionBar.getElement().setAttribute("role", "toolbar");
-        selectionBar.getElement().setAttribute("aria-label", "Selected item");
+        selectionBar.getElement().setAttribute("aria-label", Ui.translate("Selected item"));
         selectionBar.setVisible(false);
 
         add(addressRow, search, Ui.div("ws-sheet", header, Ui.div("ws-main", content, details), selectionBar));
@@ -91,7 +94,7 @@ public class Workspace extends Div {
     }
 
     public void setTitle(String title) {
-        heading.setText(title);
+        heading.setText(Ui.translate(title));
         renderLocation();
     }
 
@@ -109,7 +112,7 @@ public class Workspace extends Div {
 
     /** Adds a button to the page header, for commands about the whole page. */
     public Button addAction(String label, FluentIcon icon, String tone, Runnable onClick) {
-        Button button = new Button(label, Ui.div("command-icon tone-" + tone, icon.create()));
+        Button button = new Button(Ui.translate(label), Ui.div("command-icon tone-" + tone, icon.create()));
         button.addClassName("header-button");
         button.addClickListener(event -> onClick.run());
         actions.add(button);
@@ -156,7 +159,7 @@ public class Workspace extends Div {
 
     /** Adds a command to the floating selection bar. */
     public Button addSelectionAction(String label, FluentIcon icon, String tone, Runnable onClick) {
-        Button button = new Button(label, Ui.div("command-icon tone-" + tone, icon.create()));
+        Button button = new Button(Ui.translate(label), Ui.div("command-icon tone-" + tone, icon.create()));
         button.addClassName("selection-button");
         button.addClickListener(event -> onClick.run());
         selectionActions.add(button);
@@ -170,8 +173,8 @@ public class Workspace extends Div {
         if (detailsToggle == null) {
             detailsToggle = new Button(FluentIcon.DETAILS_PANE.create(), event -> setDetailsShown(!details.isVisible()));
             detailsToggle.addClassName("tool-button");
-            detailsToggle.setAriaLabel("Details pane");
-            detailsToggle.setTooltipText("Show or hide details");
+            detailsToggle.setAriaLabel(Ui.translate("Details pane"));
+            detailsToggle.setTooltipText(Ui.translate("Show or hide details"));
             tools.add(detailsToggle);
             showDetails(detailsPaneShown());
         }
@@ -207,6 +210,14 @@ public class Workspace extends Div {
         UI.getCurrent().getPage().reload();
     }
 
+    @Override
+    public void afterNavigation(AfterNavigationEvent event) {
+        PageTitle title = getClass().getAnnotation(PageTitle.class);
+        if (title != null) {
+            getUI().ifPresent(ui -> ui.getPage().setTitle(Ui.translate(title.value())));
+        }
+    }
+
     private void goUp() {
         if (!ancestors.isEmpty()) {
             UI.getCurrent().navigate(ancestors.getLast().view());
@@ -221,7 +232,7 @@ public class Workspace extends Div {
         // Links need the router, which is only available once the page is shown.
         if (isAttached()) {
             for (Crumb crumb : ancestors) {
-                RouterLink link = new RouterLink(crumb.label(), crumb.view());
+                RouterLink link = new RouterLink(Ui.translate(crumb.label()), crumb.view());
                 link.addClassName("crumb");
                 crumbs.add(separator(), link);
             }
@@ -241,8 +252,8 @@ public class Workspace extends Div {
     private static Button navButton(FluentIcon icon, String label, Runnable onClick) {
         Button button = new Button(icon.create(), event -> onClick.run());
         button.addClassName("nav-button");
-        button.setAriaLabel(label);
-        button.setTooltipText(label);
+        button.setAriaLabel(Ui.translate(label));
+        button.setTooltipText(Ui.translate(label));
         return button;
     }
 }
